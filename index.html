@@ -24414,7 +24414,7 @@ function _rcAvTag(p,big){
   return '<span class="rch-av" title="Avancement (onglet Avancement)" style="display:inline-block;font-size:'+(big?11.5:11)+'px;font-style:italic;white-space:nowrap;color:#9A96B3">Avancement '+p+' %</span>';
 }
 // (30/11/2026, demande de l'utilisateur) « ⬇ PDF » de la fenêtre ouverte : la MÊME feuille (heures, budgets, avancements,
-// personnes), datée du jour de l'export, dans une page à part (A4 paysage) qui lance l'impression / l'enregistrement en PDF.
+// personnes), datée du jour de l'export, dans une page à part (A4 PORTRAIT depuis le 30/11, demande de l'utilisateur) qui lance l'impression / l'enregistrement en PDF.
 function rcHoursPdf(){
   var ov=document.getElementById('hz-ov'),body=ov&&ov.querySelector('.hz-body');if(!body)return;
   var clone=body.cloneNode(true);
@@ -24435,10 +24435,10 @@ function rcHoursPdf(){
   var fname=('Bilan_'+(((currP()||{}).infos||{}).numero||aff)+'_'+title+'_'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())).replace(/[^\w\-]+/g,'_');
   var logo=(typeof LOGO_ELS_B64!=='undefined'&&String(LOGO_ELS_B64).indexOf('data:')===0)?'<img src="'+LOGO_ELS_B64+'" alt="" style="height:40px">':'';
   var html='<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>'+escHtml(fname)+'</title>'+fonts+'<style>'+css
-    +'@page{size:A4 landscape;margin:9mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    +'@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
     +'body{margin:0;background:#E5E7EB;font-family:'+ff+';color:#1C1A33}'
     +'.bar{position:sticky;top:0;z-index:5;background:#1C1A33;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center}.bar button{border:none;border-radius:8px;padding:8px 14px;font:inherit;font-weight:800;cursor:pointer;background:#fff;color:#1C1A33}'
-    +'.sheet{width:1040px;margin:14px auto;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.12);padding:18px 22px}'
+    +'.sheet{width:794px;max-width:100%;margin:14px auto;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.12);padding:18px 22px}'
     +'.ph{display:flex;align-items:center;gap:14px;border-bottom:2px solid #EFEDF7;padding-bottom:10px;margin-bottom:6px}'
     +'.sheet .hr-card{border:none!important;box-shadow:none!important;padding:6px 0 0!important;margin:0}.hr-detail{animation:none!important}.rch-sb{break-inside:avoid;page-break-inside:avoid}'
     +'@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;box-shadow:none;border-radius:0;padding:0;width:auto}}</style></head><body>'
