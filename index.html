@@ -24365,7 +24365,7 @@ function _rcHoursBlock(){
       +'<span class="hr-chev" aria-hidden="true" style="transform:rotate('+(isOpen?180:0)+'deg)">▾</span></button>'
       +(g.bud?'<div class="rch-bar" style="margin-top:10px"><span style="width:'+pc+'%;background:'+_rcBarCol(g.h,g.bud)+'"></span></div>':'')
       +'<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:#4A4766">'+(g.gen?'<span></span>':'<span>'+_rcEcart(g.h,g.bud)+'</span>')
-      +'<span>'+nP+' personne'+(nP>1?'s':'')+(g.over?' · <b style="color:#DC2626">'+g.over+' sous-phase'+(g.over>1?'s':'')+' dépassée'+(g.over>1?'s':'')+'</b>':'')+'</span></div>';
+      +'<span>'+(isOpen&&!g.gen&&_rcAvOf(g)!=null?_rcAvTag(_rcAvOf(g),1)+' ':'')+nP+' personne'+(nP>1?'s':'')+(g.over?' · <b style="color:#DC2626">'+g.over+' sous-phase'+(g.over>1?'s':'')+' dépassée'+(g.over>1?'s':'')+'</b>':'')+'</span></div>';
     if(!isOpen)return '<div class="hr-card" data-rch="'+escHtml(g.key)+'">'+head+'</div>';
     // ── Détail : sous-phases (avec qui a travaillé et combien), puis total par personne ──
     var rows=g.sbs.map(function(s){
@@ -24377,7 +24377,7 @@ function _rcHoursBlock(){
         +(s.calc?' <span style="font-size:11px;font-weight:700;color:#0369A1" title="Sous-traité : heures calculées = budget × avancement">(calculé · '+s.calc.pct+' %)</span>':'')+'</span>'
         +'<span style="font-size:12px;white-space:nowrap;min-width:130px;text-align:right">'+_rcEcart(s.h,s.bud)+'</span></div>'
         +(s.bud?'<div class="rch-bar" style="height:6px;margin:6px 0 8px"><span style="width:'+spc+'%;background:'+_rcBarCol(s.h,s.bud)+'"></span></div>':'<div style="height:6px"></div>')
-        +'<div style="display:flex;gap:5px;flex-wrap:wrap">'+(s.calc?'<span style="font-size:12px;color:#0369A1">Sous-traité : heures = budget × avancement'+(s.bud?'':' — saisissez un budget d’heures pour les calculer')+'</span>':_rcPersChips(s.pers))+'</div></div>';
+        +'<div style="display:flex;gap:8px;align-items:flex-start"><div style="display:flex;gap:5px;flex-wrap:wrap;flex:1;min-width:0">'+(s.calc?'<span style="font-size:12px;color:#0369A1">Sous-traité : heures = budget × avancement'+(s.bud?'':' — saisissez un budget d’heures pour les calculer')+'</span>':_rcPersChips(s.pers))+'</div>'+_rcAvTag(_rcAvOf(s))+'</div></div>'; // (30/11/2026) avancement de la sous-phase / du sous-ensemble
     }).join('');
     if(g.loose&&g.loose.h)rows+='<div class="rch-sb"><div style="display:flex;gap:10px"><b style="flex:1;font-size:13.5px">Tâches hors sous-phase</b><b>'+_rcR1(g.loose.h)+' h</b></div><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">'+_rcPersChips(g.loose.pers)+'</div></div>';
     if(g.gen)rows='<div class="rch-sb"><div style="font-size:12.5px;color:#4A4766;margin-bottom:8px">Heures pointées sur l’affaire sans choisir de sous-phase. Elles comptent dans le réel de la phase '+escHtml(g.ph?(g.ph.lb||g.ph.pk):'Chantier')+'.</div><div style="display:flex;gap:5px;flex-wrap:wrap">'+_rcPersChips(g.pers)+'</div></div>';
@@ -24396,6 +24396,59 @@ function _rcHoursBlock(){
     +(cards?'<div class="hr-sub" style="margin:16px 0 8px">PAR SOUS-ENSEMBLE — cliquez pour voir les sous-phases et leurs budgets</div><div class="hr-grid">'+cards+'</div>':'')
     +(function(){var st=_subcoSummaryHtml(false);return st?'<div class="hr-sub" style="margin:18px 0 4px">SOUS-TRAITANCE</div><div>'+st+'</div>':'';})()
     +'</section>';
+}
+// (30/11/2026, demande de l'utilisateur) avancement (même calcul que l'onglet Avancement) d'une sous-phase, d'un sous-ensemble ou d'une phase du Bilan
+function _rcAvOf(s){
+  try{
+    if(!s||s.gen)return null;
+    if(s.isPhase&&s.ph)return calcHierProgress(D(),{filterPk:s.ph.pk});
+    if(s.ens&&s.ens.id&&s.ens.t==='ens')return calcHierProgress(D(),{filterEnsId:s.ens.id}); // carte d'un sous-ensemble
+    if(s.row&&s.row.t==='ens')return calcHierProgress(D(),{filterEnsId:s.row.id});          // ligne « ▸ PAE 1 » dans le détail d'une phase
+    if(s.row&&s.row.t==='sb')return calcHierProgress(D(),{filterSbId:s.row.id});
+  }catch(e){}
+  return null;
+}
+function _rcAvTag(p,big){
+  if(p==null||isNaN(p))return '';
+  var c=p>=100?['#DCFCE7','#15803D']:p>0?['#EEF2FF','#4338CA']:['#F1F5F9','#64748B'];
+  return '<span class="rch-av" title="Avancement (onglet Avancement)" style="display:inline-block;font-size:'+(big?12:11.5)+'px;font-weight:800;white-space:nowrap;padding:2px 9px;border-radius:9px;background:'+c[0]+';color:'+c[1]+'">Avancement '+p+' %</span>';
+}
+// (30/11/2026, demande de l'utilisateur) « ⬇ PDF » de la fenêtre ouverte : la MÊME feuille (heures, budgets, avancements,
+// personnes), datée du jour de l'export, dans une page à part (A4 paysage) qui lance l'impression / l'enregistrement en PDF.
+function rcHoursPdf(){
+  var ov=document.getElementById('hz-ov'),body=ov&&ov.querySelector('.hz-body');if(!body)return;
+  var clone=body.cloneNode(true);
+  clone.querySelectorAll('.hr-chev').forEach(function(e){e.remove();});
+  clone.querySelectorAll('button').forEach(function(b){var d=document.createElement('div');d.className=b.className;d.setAttribute('style',b.getAttribute('style')||'');d.innerHTML=b.innerHTML;b.replaceWith(d);});
+  // styles de la fenêtre seulement (classes hr- / rch- / hz-, variables :root)
+  var css='',want=/(^|[\s,>+~.#])(hr-|rch-|hz-)|:root/;
+  [].slice.call(document.styleSheets).forEach(function(sh){var rules;try{rules=sh.cssRules;}catch(e){return;}
+    [].slice.call(rules||[]).forEach(function(r){
+      if(r.selectorText&&want.test(r.selectorText))css+=r.cssText+'\n';
+      else if(r.cssRules&&r.media&&[].slice.call(r.cssRules).some(function(x){return x.selectorText&&want.test(x.selectorText);}))css+=r.cssText+'\n';
+    });});
+  var fonts=[].slice.call(document.querySelectorAll('link[rel="stylesheet"][href*="fonts.googleapis"]')).map(function(l){return '<link rel="stylesheet" href="'+l.href+'">';}).join('');
+  var ff=getComputedStyle(document.body).fontFamily;
+  var d=new Date(),pad=function(n){return ('0'+n).slice(-2);},ds=pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear(),hs=pad(d.getHours())+':'+pad(d.getMinutes());
+  var aff=STORE.current||'',affLb=(typeof getAffLabel==='function'?getAffLabel(aff):aff)||aff;
+  var t0=clone.querySelector('.hr-head span span');var title=t0?t0.textContent.trim():'Heures et budget';
+  var fname=('Bilan_'+(((currP()||{}).infos||{}).numero||aff)+'_'+title+'_'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())).replace(/[^\w\-]+/g,'_');
+  var logo=(typeof LOGO_ELS_B64!=='undefined'&&String(LOGO_ELS_B64).indexOf('data:')===0)?'<img src="'+LOGO_ELS_B64+'" alt="" style="height:40px">':'';
+  var html='<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>'+escHtml(fname)+'</title>'+fonts+'<style>'+css
+    +'@page{size:A4 landscape;margin:9mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    +'body{margin:0;background:#E5E7EB;font-family:'+ff+';color:#1C1A33}'
+    +'.bar{position:sticky;top:0;z-index:5;background:#1C1A33;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center}.bar button{border:none;border-radius:8px;padding:8px 14px;font:inherit;font-weight:800;cursor:pointer;background:#fff;color:#1C1A33}'
+    +'.sheet{width:1040px;margin:14px auto;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.12);padding:18px 22px}'
+    +'.ph{display:flex;align-items:center;gap:14px;border-bottom:2px solid #EFEDF7;padding-bottom:10px;margin-bottom:6px}'
+    +'.sheet .hr-card{border:none!important;box-shadow:none!important;padding:6px 0 0!important;margin:0}.hr-detail{animation:none!important}.rch-sb{break-inside:avoid;page-break-inside:avoid}'
+    +'@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;box-shadow:none;border-radius:0;padding:0;width:auto}}</style></head><body>'
+    +'<div class=\"bar\"><b>'+escHtml(fname)+'</b><span style=\"flex:1\"></span><button onclick=\"print()\">🖨 Imprimer / Enregistrer en PDF</button></div>'
+    +'<div class=\"sheet\"><div class=\"ph\">'+logo+'<div style=\"flex:1\"><div style=\"font-size:11px;font-weight:800;letter-spacing:.6px;color:#6B6790\">BILAN — HEURES ET BUDGET</div><div style=\"font-size:14px;font-weight:800\">'+escHtml(affLb)+'</div></div>'
+    +'<div style=\"text-align:right;font-size:12px;color:#B91C1C;font-weight:800\">Édité le '+ds+' à '+hs+'</div></div>'
+    +clone.innerHTML+'</div><script>setTimeout(function(){window.print();},600);<\/script></body></html>';
+  var url=URL.createObjectURL(new Blob([html],{type:'text/html'})),a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url);},120000);
+  return html;
 }
 // Clic sur une carte : son détail s'ouvre dans une fenêtre qui grandit depuis elle ; re-clic / ✕ / fond / Échap = refermer
 function rcHoursToggle(key){
@@ -24645,7 +24698,7 @@ function _hzShow(kind,key,html,anim){
   }
   if(ov)ov.remove();
   ov=document.createElement('div');ov.id='hz-ov';ov.dataset.kind=kind;ov.dataset.key=key;
-  ov.innerHTML='<div class="hz-bg"></div><div class="hz-pan" role="dialog" aria-modal="true"><button type="button" class="hz-x" aria-label="Fermer" title="Fermer (Échap)">✕</button><div class="hz-body">'+html+'</div></div>';
+  ov.innerHTML='<div class="hz-bg"></div><div class="hz-pan" role="dialog" aria-modal="true">'+(kind==='rc'?'<button type="button" class="hz-pdf" title="Exporter cette feuille en PDF (datée du jour)" onclick="rcHoursPdf()">⬇<br>PDF</button>':'')+'<button type="button" class="hz-x" aria-label="Fermer" title="Fermer (Échap)">✕</button><div class="hz-body">'+html+'</div></div>';
   document.body.appendChild(ov);
   ov.querySelector('.hz-bg').onclick=function(){_hzClose();};
   ov.querySelector('.hz-x').onclick=function(){_hzClose();};
@@ -30942,6 +30995,8 @@ body[data-sec="affaire"].gc-pan #sec-affbar{margin-right:400px}
 #hz-ov .hz-body{max-height:90vh;overflow:auto}
 #hz-ov .hz-body .hr-card{border:none;box-shadow:none;margin:0;padding:22px 64px 24px 26px}
 #hz-ov .hr-chev{display:none}
+#hz-ov .hz-pdf{position:absolute;top:58px;right:10px;z-index:3;width:44px;height:44px;padding:0;border-radius:10px;border:1px solid #C7C1F5;background:#F5F3FF;color:#4338CA;font:inherit;font-size:11px;font-weight:800;line-height:1.15;cursor:pointer;white-space:normal}
+#hz-ov .hz-pdf:hover{background:#EDE9FE}
 #hz-ov .hz-x{position:absolute;top:14px;right:14px;z-index:3;width:36px;height:36px;border-radius:10px;border:1px solid #E4E1F0;background:#fff;color:#4A4766;font-size:16px;font-weight:700;cursor:pointer}
 #hz-ov .hz-x:hover{background:#F5F3FF}
 .hr-card.hz-ghost{opacity:.35;transition:opacity .25s ease}
