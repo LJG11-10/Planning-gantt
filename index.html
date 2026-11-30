@@ -24410,8 +24410,8 @@ function _rcAvOf(s){
 }
 function _rcAvTag(p,big){
   if(p==null||isNaN(p))return '';
-  var c=p>=100?['#DCFCE7','#15803D']:p>0?['#EEF2FF','#4338CA']:['#F1F5F9','#64748B'];
-  return '<span class="rch-av" title="Avancement (onglet Avancement)" style="display:inline-block;font-size:'+(big?12:11.5)+'px;font-weight:800;white-space:nowrap;padding:2px 9px;border-radius:9px;background:'+c[0]+';color:'+c[1]+'">Avancement '+p+' %</span>';
+  // (30/11/2026, l'utilisateur : « plus petit et en grisé, juste pour l'info ») même style que « Personne n'a encore pointé dessus »
+  return '<span class="rch-av" title="Avancement (onglet Avancement)" style="display:inline-block;font-size:'+(big?11.5:11)+'px;font-style:italic;white-space:nowrap;color:#9A96B3">Avancement '+p+' %</span>';
 }
 // (30/11/2026, demande de l'utilisateur) « ⬇ PDF » de la fenêtre ouverte : la MÊME feuille (heures, budgets, avancements,
 // personnes), datée du jour de l'export, dans une page à part (A4 paysage) qui lance l'impression / l'enregistrement en PDF.
