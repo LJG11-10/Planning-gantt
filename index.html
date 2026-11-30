@@ -25233,9 +25233,10 @@ window.QRFeuille=(function(){
 
   // ── Contrôles avant envoi / validation ─────────────────────────────
   function check(ctx){
-    var errs=[],any=false;
+    var errs=[],any=false,need=0;
     for(var di=0;di<5;di++){
       if(isOff(ctx,di))continue;
+      if(!ferOf(ctx,di))need++; // (30/11/2026) jour à remplir (ni congé / absence / école, ni férié)
       var d=ctx.data.days[di],dn=DAYS[di];
       if(dayHas(d))any=true;
       var tr=num(d.trajetH);
@@ -25250,7 +25251,8 @@ window.QRFeuille=(function(){
       });
       if(dayTotal(d)>24)errs.push(dn+' : plus de 24 H dans la journée.');
     }
-    if(!any)errs.push('La feuille est vide : remplissez au moins un jour.');
+    // (30/11/2026, demande de l'utilisateur) toute la semaine en congé / absence / école / férié : feuille vide acceptée
+    if(!any&&need)errs.push('La feuille est vide : remplissez au moins un jour.');
     return errs;
   }
   // Version "propre" enregistrée (jours bloqués et lignes vides retirés,
