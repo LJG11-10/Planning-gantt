@@ -588,6 +588,20 @@
   // Valeur retenue pour une donnée : celle d'ici si elle a changé depuis la
   // version connue, sinon celle du serveur (undefined = donnée absente).
   function _pick3(base,local,remote){return _eqJ(local,base)?remote:local;}
+  // (01/12/2026) Équipe › Outillage (STORE.outillage = {tools:{n°:outil}, moves:{id:mouvement}}) : fusion à trois
+  // outil par outil (modifié des deux côtés → le plus récent, _modAt) ; un mouvement (historique) n'est jamais effacé.
+  function _mergeOutil(b,l,r){
+    b=b||{};l=l||{};r=r||{};var out={};
+    ['tools','moves'].forEach(function(f){var B=b[f]||{},L=l[f]||{},R=r[f]||{},O={},ks={};
+      [B,L,R].forEach(function(o){Object.keys(o).forEach(function(k){ks[k]=1;});});
+      Object.keys(ks).forEach(function(k){var lc=!_eqJ(L[k],B[k]),rc=!_eqJ(R[k],B[k]),v;
+        if(lc&&rc&&L[k]&&R[k])v=((L[k]._modAt||0)>=(R[k]._modAt||0))?L[k]:R[k];
+        else v=lc?L[k]:R[k];
+        if(v===undefined&&f==='moves')v=L[k]||R[k];
+        if(v!==undefined)O[k]=v;});
+      out[f]=O;});
+    return out;
+  }
   // Planning réunion : une case = liste d'affectations {aff,actId,comment}.
   // Fusion à trois à l'intérieur d'une case : on part de la version du
   // serveur, on y retire ce qui a été retiré ici, on y ajoute ce qui a été
@@ -983,6 +997,7 @@
     if(remote.__saveId)window._srvSaveId=remote.__saveId;
     if(Array.isArray(remote.__anc))window._srvAnc=remote.__anc.slice(-40);
     var _localSettings=(STORE&&STORE.settings)?JSON.parse(JSON.stringify(STORE.settings)):{};
+    var _localOutil=(STORE&&STORE.outillage)?JSON.parse(JSON.stringify(STORE.outillage)):null; // Équipe › Outillage
     try{
     // ── Récupérer les tombstones LOCAUX avant tout remplacement ──────────
     // (sinon une suppression tout juste faite localement, pas encore
@@ -1184,6 +1199,8 @@
       STORE.settings=_ost;
     }else
     STORE.conges=Object.assign({},STORE.conges||{},_localConges);
+    // Outillage (01/12/2026) : outil par outil, historique jamais perdu
+    if(_localOutil||STORE.outillage)STORE.outillage=_mergeOutil(_base?_base.outillage:null,_localOutil,STORE.outillage);
     // Fusion fine de fhMeta (Panier/GD/Lieu/Zone/Trajet/Véhicule des feuilles
     // d'heure) : le remote sert de base, le local prend le dessus jour par
     // jour dès qu'il contient une vraie information — même principe que
@@ -1904,7 +1921,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
         <div class="petro-tile-ico" style="background:#0F766E">👥</div>
         <div class="petro-tile-t">Équipe</div>
         <div class="petro-tile-s">Qui fait quoi, les heures de chacun, qui est absent</div>
-        <div class="petro-tile-chips"><span>Planning réunion</span><span>Feuilles d’heure</span><span id="petro-hub-chip-qr">QR Code</span><span>Vue équipe</span><span>Absences</span><span>Annuaire</span></div>
+        <div class="petro-tile-chips"><span>Planning réunion</span><span>Feuilles d’heure</span><span id="petro-hub-chip-qr">QR Code</span><span>Vue équipe</span><span>Absences</span><span id="petro-hub-chip-outil">Outillage</span><span>Annuaire</span></div>
       </div>
       <div id="petro-hub-tile-docs" class="petro-tile" onclick="petroHubEnterDocs()" style="display:none">
         <div class="petro-tile-ico" style="background:#B45309">⛑️</div>
@@ -4178,6 +4195,7 @@ window.DroitsAcces = (function () {
     // (19/10/2026) validation des documents déposés : ELS Projet = tout ; Automatisme = ses documents (le rôle « automatisme » l'a d'office)
     {key:'mods_valid', label:'Modifications — VALIDER tous les documents déposés (ELS Projet) — case Modifier'},
     {key:'mods_valid_autom', label:'Modifications — valider les documents de la phase Automatisme — case Modifier'},
+    {key:'outillage', label:'Outillage (Équipe › Outillage ; Voir = qui a quel outil ; Modifier = ajouter des outils, donner / reprendre par scan, déclarer perdu, étiquettes QR)'},
     {key:'commandes', label:'Commandes (Voir = consulter les commandes ; Modifier = saisir les quantités reçues)'},
     {key:'commandes_gestion', label:'Commandes — gestion (Modifier = créer, modifier et supprimer les commandes et leurs lignes, changer les délais, importer)'},
     {key:'budget_toolbar', label:'H vendues (barre d\'outils)', group:'Budget Heures'},
@@ -4712,6 +4730,7 @@ window.DroitsAcces = (function () {
   <button class="nb" data-tab="modifications" onclick="switchTab('modifications')">📄 Modifications</button>
   <button class="nb" data-tab="commandes" onclick="switchTab('commandes')" style="display:none">📦 Commandes</button>
   <button class="nb" data-tab="docch" onclick="switchTab('docch')" style="display:none">📋 Documents</button>
+  <button class="nb" data-tab="outillage" onclick="switchTab('outillage')" style="display:none">🧰 Outillage</button>
   <div class="nav-r">
     <span id="sv" class="sv">✓ Sauvegardé</span>
     <button id="btn-undo" onclick="undoAction()" title="Annuler la dernière action (Ctrl+Z)" style="background:var(--bg3);color:var(--tx3);border:1px solid var(--bd);font-size:11px;font-weight:700;border-radius:var(--r);padding:5px 10px;cursor:pointer;font-family:inherit;opacity:.4;pointer-events:none">↩ Annuler</button>
@@ -4794,6 +4813,10 @@ window.DroitsAcces = (function () {
   <div id="aff-cmd-w" style="flex:1;min-height:0;overflow:auto"></div>
 </div>
 <!-- Affaires › Doc chantier (08/10/2026) : choix Fiche de contrôle pétrochimie / Punch list, rangés par affaire -->
+<!-- Équipe › Outillage (01/12/2026) : qui a quel outil, scan QR, pertes (module Outillage) -->
+<div id="tab-outillage" class="tab" style="flex-direction:column">
+  <div id="otl-w" style="flex:1;min-height:0;overflow:auto"></div>
+</div>
 <div id="tab-docch" class="tab" style="flex-direction:column">
   <div id="aff-docch-pick" style="flex-shrink:0;padding:14px 22px 0"></div>
   <div id="aff-docch-w" style="flex:1;min-height:0;overflow:auto"></div>
@@ -6013,6 +6036,7 @@ function _leaveCommandesTab(t){
   var on=document.querySelector('.nb.on');
   if(on&&on.dataset&&on.dataset.tab==='commandes'&&t!=='commandes'&&window.Commandes&&window.Commandes.leave)window.Commandes.leave();
   if(on&&on.dataset&&on.dataset.tab==='docch'&&t!=='docch')_leaveDocChTab();
+  if(on&&on.dataset&&on.dataset.tab==='outillage'&&t!=='outillage'&&window.Outillage)window.Outillage.leave();
 }
 // ── Affaires › Doc chantier (08/10/2026, demande de l'utilisateur) ──
 // Deux choix : Fiche de contrôle pétrochimie (DocsChantier) et Punch list (PunchList), affichés
@@ -6072,6 +6096,7 @@ function switchTab(t){
   else if(t==='modifications'){renderModificationsTab();}
   else if(t==='commandes'){renderCommandesTab(true);}
   else if(t==='docch'){renderDocChTab(true);}
+  else if(t==='outillage'&&window.Outillage){window.Outillage.render('otl-w',{enter:true});}
   // Masquer/afficher les boutons Vue+Zoom selon onglet
   var _gvb=document.getElementById('gantt-view-btns');
   var _gvs=document.getElementById('gantt-view-sep');
@@ -6334,6 +6359,9 @@ function saveGlobalPerson(origNm, newNm, type, habsArr, service, email){
 }
 
 function deleteGlobalPerson(nm){
+  // (01/12/2026) outillage encore à son nom : on prévient avant (sinon il disparaît de la liste des personnes)
+  var _otl=window.Outillage?window.Outillage.countHeld(nm):0;
+  if(_otl&&!confirm('⚠ '+nm+' a encore '+_otl+' outil(s) à son nom (Équipe › Outillage).\n\nRécupérez-les ou déclarez-les perdus avant de supprimer la personne.\n\nSupprimer quand même ?'))return;
   if(!confirm('Supprimer '+nm+' de l\'annuaire et de toutes les tâches ?'))return;
   // Ses heures des feuilles d'heure : au choix. Un salarié parti peut avoir
   // des heures bien réelles à garder dans le récap (historique) ; une
@@ -15065,6 +15093,7 @@ function refreshAllTabs(){
     else if(t==='personnel')switchPersonnelTab(window._personnelTab||'equipe');
     else if(t==='commandes')renderCommandesTab(false); // ne redessine que si l'affaire a changé
     else if(t==='docch')renderDocChTab(false); // idem (Doc chantier de l'affaire)
+    else if(t==='outillage'&&window.Outillage)window.Outillage.refresh(); // outil donné / rendu par un collègue (pas pendant un scan)
     else if(t==='modifications'&&!_modsBusy())renderModificationsTab(); // version ajoutée par un collègue
     // gantt déjà rendu ci-dessus si c'est l'onglet actif
   }
@@ -31193,6 +31222,534 @@ tr.gs-drop-after td{box-shadow:inset 0 -3px 0 #4B3FC7}
 tr.gs-drop-into td{box-shadow:inset 0 0 0 2px #4B3FC7;background:#EEEAFE!important}
 body.gs-on #gw tr.ra td.al:hover,body.gs-on #gw .gc-row:hover td.s0{background:#FAF9FF!important}
 </style>
+<script>
+/* ════════════════════════════════════════════════════════════════════════
+   OUTILLAGE — module isolé (01/12/2026, demande de l'utilisateur)
+   Équipe › Outillage : qui (ELS / intérimaires) a quel outil, en temps réel.
+   Chaque outil a une étiquette QR (« PETRO-OUT:<n°> ») imprimée ici. On choisit
+   une personne, on scanne les outils (à la chaîne), elle signe → affiliés.
+   Retours par scan, « perdu / volé », départ / fin de mission, suivi des pertes.
+   Données : STORE.outillage = {tools:{n°:outil}, moves:{id:mouvement}} (data.json,
+   fusion _mergeOutil dans _applyRemote). Signatures : bucket « planning »,
+   outillage_sig/<id>.png. Droit « outillage » (admin = tout).
+   ════════════════════════════════════════════════════════════════════════ */
+window.Outillage=(function(){
+  'use strict';
+  var S={host:null,tab:'pers',sel:null,q:'',pf:'all',tq:'',tf:'all',lyr:null};
+  var SC={mode:'',list:[],stream:null,t:0,last:'',lastAt:0,det:null,aff:''};
+  var SIG={has:false};
+  var PFX='PETRO-OUT:';
+  var JSQR='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+  var QRGEN='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+  var XLSXJS='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+  var CATS=[['⚡','Électroportatif'],['📟','Mesure / contrôle'],['🔧','Outil à main'],['🪛','Jeu / lot'],['⛑','EPI / sécurité'],['🧰','Caisse / kit'],['🔌','Électrique / rallonge'],['📐','Traçage / niveau'],['📦','Autre']];
+
+  function $(id){return document.getElementById(id);}
+  function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  function isAdmin(){return typeof CURRENT_ROLE!=='undefined'&&CURRENT_ROLE==='admin';}
+  function canView(){return isAdmin()||(typeof hasView==='function'&&hasView('outillage'));}
+  function canEdit(){return isAdmin()||(typeof hasEdit==='function'&&hasEdit('outillage'));}
+  function me(){try{return window.CURRENT_USER_NOM||(window.CURRENT_USER&&window.CURRENT_USER.email)||'';}catch(e){return '';}}
+  function SB(){return window.supa&&window.supa.storage?window.supa.storage.from('planning'):null;}
+  function loadJs(url,test){if(test())return Promise.resolve();loadJs._p=loadJs._p||{};if(loadJs._p[url])return loadJs._p[url];
+    loadJs._p[url]=new Promise(function(res,rej){var s=document.createElement('script');s.src=url;s.onload=function(){test()?res():rej(new Error('Bibliothèque indisponible'));};s.onerror=function(){loadJs._p[url]=null;rej(new Error('Pas de connexion pour charger '+url.split('/').pop()));};document.head.appendChild(s);});
+    return loadJs._p[url];}
+
+  /* ── Données ── */
+  function D(){if(!STORE.outillage||typeof STORE.outillage!=='object')STORE.outillage={};var o=STORE.outillage;if(!o.tools)o.tools={};if(!o.moves)o.moves={};return o;}
+  function peek(){var o=(typeof STORE!=='undefined'&&STORE&&STORE.outillage)||{};return {tools:o.tools||{},moves:o.moves||{}};}
+  function tools(){var t=peek().tools;return Object.keys(t).map(function(k){return t[k];}).filter(function(x){return x&&!x.deleted;});}
+  function T(id){var t=peek().tools[id];return t&&!t.deleted?t:null;}
+  function moves(){var m=peek().moves;return Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return (a.at||'')<(b.at||'')?-1:1;});}
+  function heldBy(nm){return tools().filter(function(t){return t.state==='pret'&&t.holder===nm;}).sort(function(a,b){return natCmp(a.id,b.id);});}
+  function countHeld(nm){try{return heldBy(nm).length;}catch(e){return 0;}}
+  function natCmp(a,b){return String(a).localeCompare(String(b),'fr',{numeric:true,sensitivity:'base'});}
+  function uid(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+  function nowIso(){return new Date().toISOString();}
+  function touch(t){t._modAt=Date.now();t.by=me();}
+  function addMove(m){m.id=uid('mv');m.at=m.at||nowIso();m.by=me();D().moves[m.id]=m;return m;}
+  function save(){try{if(typeof saveNow==='function')saveNow();}catch(e){console.warn('outillage save',e);}}
+  function fd(s){if(!s)return '';var d=new Date(s);return isNaN(d)?'':d.toLocaleDateString('fr-FR');}
+  function days(s){if(!s)return 0;return Math.max(0,Math.floor((Date.now()-new Date(s).getTime())/864e5));}
+  function ini(n){return String(n||'?').split(/\s+/).filter(Boolean).map(function(w){return w[0];}).join('').slice(0,2).toUpperCase();}
+  function avc(n){return typeof personAvatarColor==='function'?personAvatarColor(n):'#6457F4';}
+  function affs(){return Object.keys(STORE.projects||{}).filter(function(k){return !STORE.projects[k].closed;}).sort();}
+  function affLbl(k){return k?(typeof getAffLabelShort==='function'?getAffLabelShort(k):k):'';}
+  function nextId(){var mx=0;Object.keys(peek().tools).forEach(function(k){var m=/^OUT-(\d+)$/.exec(k);if(m)mx=Math.max(mx,+m[1]);});return 'OUT-'+String(mx+1).padStart(3,'0');}
+  function normId(s){return String(s||'').trim().toUpperCase().replace(/\s+/g,'');}
+
+  /* ── Personnes : ELS + intérimaires de l'annuaire (+ toute personne qui a encore un outil) ── */
+  function people(){
+    var gp=STORE.globalPersons||{},del=STORE._deletedPersons||{},out={};
+    Object.keys(gp).forEach(function(n){if(!n||del[n])return;var p=gp[n]||{},ty=p.type||'';
+      if(ty==='ELS'||ty==='Interim')out[n]={n:n,t:ty==='Interim'?'int':'els',end:p.missionEnd||'',gone:false};});
+    tools().forEach(function(t){if(t.state==='pret'&&t.holder&&!out[t.holder]){var p=gp[t.holder]||{};out[t.holder]={n:t.holder,t:p.type==='Interim'?'int':p.type==='ELS'?'els':'oth',end:p.missionEnd||'',gone:true};}});
+    return Object.keys(out).map(function(k){return out[k];}).sort(function(a,b){var o={els:0,int:1,oth:2};return (o[a.t]-o[b.t])||natCmp(a.n,b.n);});
+  }
+  function P(nm){return people().filter(function(p){return p.n===nm;})[0]||null;}
+  function endInfo(p){if(!p||!p.end)return null;var d=Math.round((new Date(p.end+'T12:00:00').getTime()-Date.now())/864e5);
+    return {d:d,txt:d<0?'Mission terminée depuis '+(-d)+' j':d===0?'Fin de mission aujourd’hui':'Fin de mission dans '+d+' j ('+fd(p.end)+')'};}
+  function hiddenNow(nm){try{return typeof wpIsHidden==='function'&&typeof TODAY!=='undefined'&&TODAY&&wpIsHidden(nm,TODAY.w);}catch(e){return false;}}
+  // Personnes dont le matériel est à récupérer en priorité
+  function riskOf(p){var h=heldBy(p.n).length;if(!h)return '';var e=endInfo(p);
+    if(p.gone)return 'Plus dans l’annuaire (ELS / intérim)';
+    if(e&&e.d<0)return e.txt;if(e&&e.d<=7)return e.txt;
+    if(p.t==='int'&&hiddenNow(p.n))return 'Masqué cette semaine dans le Planning réunion';
+    return '';}
+  function toRecover(){return people().filter(function(p){return !!riskOf(p);});}
+
+  /* ── Style ── */
+  function css(){if($('otl-css'))return;var s=document.createElement('style');s.id='otl-css';s.textContent=[
+    '.otl,#otl-ov,#otl-toast{--oa:#6457F4;--oa2:#EFEDFE;--oa3:#DCD8FB;--ot:#1C1A33;--ot2:#4B4868;--ot3:#8A87A6;--ob:#E7E5F2;--obg:#F5F4FB;--ogn:#16A34A;--ogn2:#DCFCE7;--ord:#DC2626;--ord2:#FEE2E2;--oor:#D97706;--oor2:#FEF3C7}',
+    '.otl{padding:18px 22px 40px;max-width:1320px;margin:0 auto;color:var(--ot);font-size:13.5px}',
+    '.otl *,#otl-ov *{box-sizing:border-box}.otl button,#otl-ov button{font-family:inherit;cursor:pointer}',
+    '.otl-hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.otl-hd h2{margin:0;font-size:20px;font-weight:900}.otl-hd .sub{font-size:12px;color:var(--ot3);margin-top:2px}',
+    '.otl-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.otl-tab{border:1px solid var(--ob);background:#fff;border-radius:20px;padding:7px 14px;font-weight:700;font-size:13px;color:var(--ot2)}.otl-tab.on{background:var(--oa);border-color:var(--oa);color:#fff}',
+    '.otl-tab .n{display:inline-block;min-width:18px;margin-left:6px;padding:0 6px;border-radius:9px;background:var(--ord);color:#fff;font-size:11px}',
+    '.otl-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}.otl-kpi{background:#fff;border:1px solid var(--ob);border-radius:14px;padding:12px 14px}.otl-kpi b{display:block;font-size:24px;font-weight:900;line-height:1.1}.otl-kpi span{font-size:10.5px;font-weight:800;color:var(--ot3);letter-spacing:.4px}',
+    '.otl-card{background:#fff;border:1px solid var(--ob);border-radius:16px}',
+    '.otl-split{display:grid;grid-template-columns:310px 1fr;gap:14px;align-items:start}@media(max-width:860px){.otl-split{grid-template-columns:1fr}}',
+    '.otl-in{width:100%;border:1px solid var(--ob);border-radius:10px;padding:9px 12px;font:inherit;outline:none;background:#fff}.otl-in:focus{border-color:var(--oa)}',
+    '.otl-plist{max-height:calc(100vh - 330px);min-height:200px;overflow:auto}',
+    '.otl-grp{font-size:10.5px;font-weight:900;letter-spacing:.6px;color:var(--ot3);padding:10px 14px 4px;background:#FAFAFD;border-top:1px solid var(--ob)}',
+    '.otl-prow{display:flex;align-items:center;gap:10px;padding:9px 14px;border-top:1px solid var(--ob);cursor:pointer}.otl-prow:hover{background:#FAF9FE}.otl-prow.on{background:var(--oa2)}',
+    '.otl-av{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:11px;flex-shrink:0}',
+    '.otl-tag{font-size:10px;font-weight:800;padding:2px 7px;border-radius:8px;white-space:nowrap}.otl-els{background:#DBEAFE;color:#1D4ED8}.otl-int{background:#EDE9FE;color:#6D28D9}.otl-oth{background:#F1F5F9;color:#64748B}.otl-warn{background:var(--ord2);color:var(--ord)}',
+    '.otl-cnt{margin-left:auto;font-weight:800;font-size:12px;background:var(--obg);border-radius:10px;padding:2px 9px;color:var(--ot2)}.otl-cnt.w{background:var(--ord2);color:var(--ord)}',
+    '.otl-btn{border:none;border-radius:10px;padding:9px 14px;font-weight:800;font-size:13px;white-space:nowrap}.otl-ac{background:var(--oa);color:#fff}.otl-gn{background:var(--ogn);color:#fff}.otl-rd{background:#fff;color:var(--ord);border:1.5px solid #FCA5A5}.otl-rdf{background:var(--ord);color:#fff}.otl-gh{background:#fff;border:1px solid var(--ob);color:var(--ot2)}.otl-btn:disabled{opacity:.45;cursor:not-allowed}',
+    '.otl-big{padding:13px 18px;font-size:14.5px;border-radius:12px}.otl-sm{padding:6px 10px;font-size:12px}',
+    '.otl table{width:100%;border-collapse:collapse}.otl th{font-size:10.5px;letter-spacing:.4px;color:var(--ot3);text-align:left;padding:9px 10px;border-bottom:1px solid var(--ob);font-weight:800;text-transform:uppercase;white-space:nowrap}.otl td{padding:9px 10px;border-bottom:1px solid var(--ob);vertical-align:middle}',
+    '.otl-num{font-weight:800;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;white-space:nowrap}.otl-mut{color:var(--ot3);font-size:12px}',
+    '.otl-st{font-size:11px;font-weight:800;padding:3px 9px;border-radius:10px;white-space:nowrap}.otl-s-stock{background:var(--ogn2);color:#15803D}.otl-s-pret{background:var(--oa2);color:var(--oa)}.otl-s-perdu{background:var(--ord2);color:var(--ord)}.otl-s-hs{background:#F1F5F9;color:#64748B}',
+    '.otl-alert{border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:13px}.otl-a-rd{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B}.otl-a-or{background:#FFFBEB;border:1px solid #FDE68A;color:#92400E}',
+    '.otl-empty{padding:34px;text-align:center;color:var(--ot3)}',
+    '#otl-ov{position:fixed;inset:0;background:rgba(28,26,51,.55);display:none;align-items:center;justify-content:center;z-index:9000;padding:14px}#otl-ov.on{display:flex}',
+    '#otl-ov .otl-m{background:#fff;border-radius:18px;width:min(940px,100%);max-height:94vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3);font-size:13.5px;color:#1C1A33}',
+    '#otl-ov .otl-m.sm{width:min(520px,100%)}',
+    '.otl-mh{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid #E7E5F2;position:sticky;top:0;background:#fff;z-index:2}.otl-mh h3{margin:0;font-size:17px}.otl-x{margin-left:auto;border:none;background:#F5F4FB;width:34px;height:34px;border-radius:50%;font-size:15px;flex-shrink:0}',
+    '.otl-mb{padding:16px 18px}',
+    '.otl-scan{display:grid;grid-template-columns:330px 1fr;gap:16px}@media(max-width:760px){.otl-scan{grid-template-columns:1fr}}',
+    '.otl-cam{position:relative;background:#111;border-radius:14px;aspect-ratio:4/3;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:12px;text-align:center;padding:10px}',
+    '.otl-cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.otl-cam .fr{position:absolute;inset:16%;border:3px solid rgba(255,255,255,.9);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.25)}',
+    '.otl-tc{display:flex;gap:12px;align-items:center;border:1px solid #E7E5F2;border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}.otl-tc.fl{animation:otlfl .6s}@keyframes otlfl{0%{background:#DCFCE7}100%{background:#fff}}',
+    '.otl-ico{width:44px;height:44px;border-radius:10px;background:#EFEDFE;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}',
+    '.otl-sig{border:2px dashed #DCD8FB;border-radius:12px;background:#FAF9FE;width:100%;height:170px;touch-action:none;display:block}',
+    '.otl-f{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:800;color:#8A87A6}.otl-f input,.otl-f select{border:1px solid #E7E5F2;border-radius:8px;padding:9px 10px;font:inherit;font-size:13px;font-weight:500;color:#1C1A33;background:#fff}',
+    '.otl-g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}',
+    '.otl-bar{height:10px;border-radius:5px;background:#DC2626}',
+    '.otl-hist{display:flex;gap:10px;padding:7px 0;border-top:1px solid #E7E5F2;font-size:12.5px;align-items:baseline;flex-wrap:wrap}'
+  ].join('\n');document.head.appendChild(s);}
+
+  /* ── Rendu ── */
+  function render(hostId,opt){
+    if(!canView())return;css();var h=$(hostId||'otl-w');if(!h)return;S.host=h;
+    if(!h._otl){h._otl=1;h.addEventListener('click',onClick);h.addEventListener('input',onInput);h.addEventListener('change',onChange);}
+    if(!S.sel){var ps=people();S.sel=ps.length?ps[0].n:null;}
+    draw();
+  }
+  function busy(){var ov=$('otl-ov');if(ov&&ov.classList.contains('on'))return true;var a=document.activeElement;return !!(a&&S.host&&S.host.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName));}
+  function refresh(){if(S.host&&S.host.isConnected&&S.host.offsetParent&&!busy())draw();}
+  function leave(){stopCam();closeModal(true);}
+  function draw(){
+    var h=S.host;if(!h)return;var rec=toRecover().length;
+    var x='<div class="otl"><div class="otl-hd"><div><h2>🧰 Outillage</h2><div class="sub">Qui a quel outil, en temps réel — ELS et intérimaires</div></div>'
+      +'<span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn" style="background:#1C1A33;color:#fff" data-oa="scan-info">📷 Scanner un outil</button></span></div>'
+      +kpis()
+      +'<div class="otl-tabs">'+[['pers','👷 Par personne'],['tools','🧰 Outils'],['suivi','⚠ À récupérer & pertes']].map(function(t){return '<button class="otl-tab'+(S.tab===t[0]?' on':'')+'" data-oa="tab" data-k="'+t[0]+'">'+t[1]+(t[0]==='suivi'&&rec?'<span class="n">'+rec+'</span>':'')+'</button>';}).join('')+'</div>'
+      +(S.tab==='pers'?viewPers():S.tab==='tools'?viewTools():viewSuivi())+'</div>';
+    var sc=h.scrollTop;h.innerHTML=x;h.scrollTop=sc;
+    if(S.tab==='pers'){var on=h.querySelector('.otl-prow.on');if(on&&S._scrollSel){S._scrollSel=false;on.scrollIntoView({block:'nearest'});}}
+  }
+  function kpis(){
+    var ts=tools(),out=ts.filter(function(t){return t.state==='pret';}).length,stock=ts.filter(function(t){return t.state==='stock';}).length;
+    var yr=new Date().getFullYear(),lost=lostOfYear(yr).length,rec=toRecover().length;
+    return '<div class="otl-kpis"><div class="otl-kpi"><b>'+ts.filter(function(t){return t.state!=='perdu';}).length+'</b><span>OUTILS AU PARC</span></div>'
+      +'<div class="otl-kpi"><b style="color:var(--oa)">'+out+'</b><span>CHEZ DES PERSONNES</span></div>'
+      +'<div class="otl-kpi"><b style="color:var(--ogn)">'+stock+'</b><span>EN STOCK</span></div>'
+      +'<div class="otl-kpi"><b style="color:'+(rec?'var(--ord)':'var(--ogn)')+'">'+rec+'</b><span>PERSONNES À RÉCUPÉRER</span></div>'
+      +'<div class="otl-kpi"><b style="color:var(--ord)">'+lost+'</b><span>PERDUS EN '+yr+'</span></div></div>';
+  }
+  function stTag(t){return t.state==='stock'?'<span class="otl-st otl-s-stock">En stock</span>':t.state==='pret'?'<span class="otl-st otl-s-pret">Chez '+esc(t.holder)+'</span>':t.state==='perdu'?'<span class="otl-st otl-s-perdu">Perdu</span>':'<span class="otl-st otl-s-hs">Hors service</span>';}
+  function tyTag(p){return p.t==='els'?'<span class="otl-tag otl-els">ELS</span>':p.t==='int'?'<span class="otl-tag otl-int">Intérim</span>':'<span class="otl-tag otl-oth">Autre</span>';}
+
+  /* 👷 Par personne */
+  function viewPers(){
+    var all=people(),q=S.q.trim().toLowerCase();
+    var ps=all.filter(function(p){if(q&&p.n.toLowerCase().indexOf(q)<0)return false;if(S.pf==='els')return p.t==='els';if(S.pf==='int')return p.t==='int';if(S.pf==='with')return heldBy(p.n).length>0;return true;});
+    var x='<div class="otl-split"><div class="otl-card"><div style="padding:12px 12px 8px"><input class="otl-in" id="otl-q" data-oi="q" placeholder="🔍 Rechercher une personne" value="'+esc(S.q)+'">'
+      +'<div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap">'+[['all','Tous'],['els','ELS'],['int','Intérim'],['with','Avec outils']].map(function(f){return '<button class="otl-tab'+(S.pf===f[0]?' on':'')+'" style="padding:4px 10px;font-size:12px" data-oa="pf" data-k="'+f[0]+'">'+f[1]+'</button>';}).join('')+'</div></div><div class="otl-plist">';
+    var grp=null;
+    ps.forEach(function(p){var g=p.t==='els'?'ELS':p.t==='int'?'INTÉRIMAIRES':'AUTRES (ont encore du matériel)';if(g!==grp){grp=g;x+='<div class="otl-grp">'+g+'</div>';}
+      var n=heldBy(p.n).length,r=riskOf(p);
+      x+='<div class="otl-prow'+(S.sel===p.n?' on':'')+'" data-oa="psel" data-n="'+esc(p.n)+'"><span class="otl-av" style="background:'+avc(p.n)+'">'+ini(p.n)+'</span><div style="min-width:0;flex:1"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(p.n)+'</div>'
+        +(r?'<div style="font-size:10.5px;color:var(--ord);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⚠ '+esc(r)+'</div>':'')+'</div><span class="otl-cnt'+(r?' w':'')+'">'+n+'</span></div>';});
+    if(!ps.length)x+='<div class="otl-empty">Personne</div>';
+    x+='</div></div><div>'+persFiche()+'</div></div>';
+    return x;
+  }
+  function persFiche(){
+    var p=S.sel&&P(S.sel);if(!p)return '<div class="otl-card otl-empty">Choisissez une personne à gauche.</div>';
+    var held=heldBy(p.n),e=endInfo(p),r=riskOf(p),ed=canEdit();
+    var x='<div class="otl-card" style="padding:16px 18px;margin-bottom:12px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="otl-av" style="width:48px;height:48px;font-size:15px;background:'+avc(p.n)+'">'+ini(p.n)+'</span>'
+      +'<div style="min-width:0"><div style="font-size:19px;font-weight:900">'+esc(p.n)+'</div><div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap">'+tyTag(p)+(p.gone?'<span class="otl-tag otl-warn">Plus dans l’annuaire</span>':'')
+      +(p.t==='int'?'<label class="otl-mut" style="display:flex;gap:6px;align-items:center">Fin de mission <input type="date" class="otl-in" style="width:auto;padding:4px 8px" data-oc="end" value="'+esc(p.end)+'"'+(ed&&!p.gone?'':' disabled')+'></label>':'')+'</div></div>'
+      +(ed?'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn otl-ac otl-big" data-oa="scan-give">📷 Scanner pour lui donner</button><button class="otl-btn otl-gn otl-big" data-oa="scan-back"'+(held.length?'':' disabled')+'>↩ Scanner les retours</button></div>':'')+'</div></div>';
+    if(r&&held.length)x+='<div class="otl-alert otl-a-rd"><b>⚠ '+esc(r)+'</b> — il a encore <b>'+held.length+' outil(s)</b>. Récupérez-les'+(ed?', ou passez par « 🏁 Départ / fin de mission »':'')+'.</div>';
+    x+='<div class="otl-card"><div style="display:flex;align-items:center;gap:10px;padding:12px 14px;flex-wrap:wrap"><b style="font-size:14px">En sa possession ('+held.length+')</b>'
+      +'<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="otl-btn otl-gh" data-oa="bon"'+(held.length?'':' disabled')+'>📄 Bon de prêt</button>'+(ed&&held.length?'<button class="otl-btn otl-rd" data-oa="depart">🏁 Départ / fin de mission</button>':'')+'</span></div>';
+    if(!held.length)x+='<div class="otl-empty">Aucun outil en sa possession ✓</div>';
+    else{x+='<div style="overflow:auto"><table><tr><th></th><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>Depuis</th><th>Affaire</th><th></th></tr>';
+      held.forEach(function(t){var dd=days(t.since);x+='<tr><td style="width:40px;font-size:20px">'+(t.ico||'📦')+'</td><td class="otl-num">'+esc(t.id)+'</td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref)+'</td><td>'+(t.qty||1)+'</td><td style="white-space:nowrap">'+fd(t.since)+'<div class="otl-mut"'+(dd>60?' style="color:var(--oor);font-weight:800"':'')+'>'+dd+' j</div></td><td class="otl-mut">'+esc(affLbl(t.aff))+'</td>'
+        +'<td style="white-space:nowrap;text-align:right">'+(ed?'<button class="otl-btn otl-gh otl-sm" data-oa="ret" data-id="'+esc(t.id)+'">↩ Rendu</button> <button class="otl-btn otl-rd otl-sm" data-oa="lost" data-id="'+esc(t.id)+'">Perdu</button>':'')+'</td></tr>';});
+      x+='</table></div>';}
+    x+='</div>';
+    var hist=moves().filter(function(m){return m.person===p.n;}).reverse().slice(0,15);
+    if(hist.length)x+='<div class="otl-card" style="margin-top:12px;padding:12px 14px"><b>Historique</b><div style="margin-top:6px">'+hist.map(histRow).join('')+'</div></div>';
+    return x;
+  }
+  function histRow(m){var t=peek().tools[m.tool]||{des:''};var lb={give:'🟣 Reçu',ret:'🟢 Rendu',lost:'🔴 Perdu',found:'🔵 Retrouvé',xfer:'🟠 Transféré'}[m.type]||m.type;
+    return '<div class="otl-hist"><span class="otl-mut" style="width:82px">'+fd(m.at)+'</span><span style="font-weight:700">'+lb+'</span><span class="otl-num">'+esc(m.tool)+'</span><span>'+esc(t.des)+'</span>'+(m.aff?'<span class="otl-mut">'+esc(affLbl(m.aff))+'</span>':'')+(m.why?'<span class="otl-mut">'+esc(m.why)+'</span>':'')+(m.sig||m.sigData?'<span class="otl-mut">✍ signé</span>':'')+(m.by?'<span class="otl-mut">par '+esc(m.by)+'</span>':'')+'</div>';}
+
+  /* 🧰 Outils */
+  function viewTools(){
+    var q=S.tq.trim().toLowerCase(),ed=canEdit();
+    var ls=tools().filter(function(t){return (S.tf==='all'||t.state===S.tf)&&(!q||(t.id+' '+t.des+' '+t.ref+' '+(t.holder||'')).toLowerCase().indexOf(q)>=0);}).sort(function(a,b){return natCmp(a.id,b.id);});
+    var x='<div class="otl-card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 14px"><input class="otl-in" id="otl-tq" data-oi="tq" style="max-width:300px" placeholder="🔍 N°, désignation, référence, personne" value="'+esc(S.tq)+'">'
+      +[['all','Tous'],['stock','En stock'],['pret','Prêtés'],['perdu','Perdus'],['hs','Hors service']].map(function(f){return '<button class="otl-tab'+(S.tf===f[0]?' on':'')+'" style="padding:5px 11px;font-size:12px" data-oa="tf" data-k="'+f[0]+'">'+f[1]+'</button>';}).join('')
+      +'<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+(ed?'<button class="otl-btn otl-gh" data-oa="import">⬆ Importer (Excel)</button>':'')+'<button class="otl-btn otl-gh" data-oa="labels"'+(ls.length?'':' disabled')+'>🖨 Étiquettes QR ('+ls.filter(function(t){return t.state!=='perdu';}).length+')</button>'+(ed?'<button class="otl-btn otl-ac" data-oa="add">＋ Ajouter un outil</button>':'')+'</span></div>';
+    if(!tools().length)return x+'<div class="otl-empty" style="padding:50px">Aucun outil pour l’instant.<br>'+(ed?'Ajoutez-les un par un (« ＋ Ajouter un outil ») ou importez votre liste Excel (colonnes N°, Désignation, Référence, Quantité).':'')+'</div></div>';
+    x+='<div style="overflow:auto"><table><tr><th></th><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>État</th><th>Depuis</th><th></th></tr>';
+    ls.forEach(function(t){x+='<tr><td style="width:40px;font-size:20px">'+(t.ico||'📦')+'</td><td class="otl-num">'+esc(t.id)+'</td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref)+'</td><td>'+(t.qty||1)+'</td><td>'+stTag(t)+'</td><td class="otl-mut">'+(t.state==='pret'?fd(t.since):t.state==='perdu'?fd(t.lostAt):'')+'</td><td style="text-align:right"><button class="otl-btn otl-gh otl-sm" data-oa="tool" data-id="'+esc(t.id)+'">Détail</button></td></tr>';});
+    if(!ls.length)x+='<tr><td colspan="8" class="otl-empty">Aucun outil ne correspond.</td></tr>';
+    return x+'</table></div></div>';
+  }
+
+  /* ⚠ À récupérer & pertes */
+  function lostOfYear(y){return tools().filter(function(t){return t.state==='perdu'&&t.lostAt&&+String(t.lostAt).slice(0,4)===y;});}
+  function lostMovesOfYear(y){return moves().filter(function(m){return m.type==='lost'&&+String(m.at).slice(0,4)===y;});}
+  function viewSuivi(){
+    var x='',rec=toRecover();
+    x+='<div class="otl-card" style="padding:14px 16px;margin-bottom:12px"><b style="font-size:15px">🚨 À récupérer en priorité</b><div class="otl-mut" style="margin:2px 0 10px">Intérimaires en fin de mission (ou masqués au Planning réunion), personnes qui ne sont plus dans l’annuaire — et qui ont encore du matériel.</div>';
+    if(!rec.length)x+='<div style="color:var(--ogn);font-weight:700">Rien à récupérer ✓</div>';
+    rec.forEach(function(p){var h=heldBy(p.n);x+='<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--ob);flex-wrap:wrap"><span class="otl-av" style="background:'+avc(p.n)+'">'+ini(p.n)+'</span><div style="flex:1;min-width:200px"><b>'+esc(p.n)+'</b> '+tyTag(p)+'<div style="font-size:12px;color:var(--ord);font-weight:700">'+esc(riskOf(p))+'</div><div class="otl-mut">'+h.map(function(t){return esc(t.id)+' '+esc(t.des);}).join(' · ')+'</div></div><button class="otl-btn otl-ac" data-oa="goto" data-n="'+esc(p.n)+'">'+h.length+' outil(s) →</button></div>';});
+    x+='</div>';
+    var old=tools().filter(function(t){return t.state==='pret'&&days(t.since)>60;}).sort(function(a,b){return days(b.since)-days(a.since);});
+    x+='<div class="otl-card" style="padding:14px 16px;margin-bottom:12px"><b style="font-size:15px">⏳ Dehors depuis plus de 60 jours</b><div class="otl-mut" style="margin:2px 0 10px">À vérifier : l’outil est-il toujours là ?</div>'
+      +(old.length?old.map(function(t){return '<div class="otl-hist" style="align-items:center"><span style="font-size:18px">'+(t.ico||'📦')+'</span><span class="otl-num">'+esc(t.id)+'</span><span style="flex:1">'+esc(t.des)+'</span><b style="cursor:pointer;color:var(--oa)" data-oa="goto" data-n="'+esc(t.holder)+'">'+esc(t.holder)+'</b><span class="otl-mut">'+days(t.since)+' j</span></div>';}).join(''):'<div style="color:var(--ogn);font-weight:700">Aucun ✓</div>')+'</div>';
+    var yr=S.lyr||new Date().getFullYear(),lm=lostMovesOfYear(yr),prev=lostMovesOfYear(yr-1).length;
+    var byP={};lm.forEach(function(m){byP[m.person||'?']=(byP[m.person||'?']||0)+1;});
+    var byM=[0,0,0,0,0,0,0,0,0,0,0,0];lm.forEach(function(m){byM[+String(m.at).slice(5,7)-1]++;});var mx=Math.max.apply(null,byM.concat([1]));
+    var pk=Object.keys(byP).sort(function(a,b){return byP[b]-byP[a];}),pm=Math.max.apply(null,pk.map(function(k){return byP[k];}).concat([1]));
+    x+='<div class="otl-card" style="padding:14px 16px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">🔴 Pertes '+yr+' : '+lm.length+' outil(s)</b><span class="otl-mut">'+(yr-1)+' : '+prev+(prev?' ('+(lm.length<=prev?'↘ ':'↗ ')+Math.round((lm.length-prev)/prev*100)+' %)':'')+'</span>'
+      +'<span style="margin-left:auto;display:flex;gap:4px"><button class="otl-btn otl-gh otl-sm" data-oa="lyr" data-k="'+(yr-1)+'">‹ '+(yr-1)+'</button>'+(yr<new Date().getFullYear()?'<button class="otl-btn otl-gh otl-sm" data-oa="lyr" data-k="'+(yr+1)+'">'+(yr+1)+' ›</button>':'')+'</span></div>';
+    if(!lm.length)x+='<div style="color:var(--ogn);font-weight:700;margin-top:8px">Aucune perte déclarée ✓</div>';
+    else{x+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:12px">'
+      +'<div><div class="otl-mut" style="font-weight:800;margin-bottom:6px">PAR MOIS</div><div style="display:flex;align-items:flex-end;gap:5px;height:110px">'+byM.map(function(v,i){return '<div style="flex:1;text-align:center"><div style="font-size:10px;font-weight:800;color:var(--ord)">'+(v||'')+'</div><div class="otl-bar" style="'+(v?'height:'+Math.round(v/mx*80)+'px':'background:var(--ob);height:3px')+'"></div><div style="font-size:9.5px;color:var(--ot3)">'+'JFMAMJJASOND'[i]+'</div></div>';}).join('')+'</div></div>'
+      +'<div><div class="otl-mut" style="font-weight:800;margin-bottom:6px">PAR PERSONNE</div>'+pk.map(function(n){return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="width:150px;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(n)+'</span><div class="otl-bar" style="width:'+Math.max(8,Math.round(byP[n]/pm*160))+'px"></div><b style="font-size:12px">'+byP[n]+'</b></div>';}).join('')+'</div></div>'
+      +'<div style="margin-top:12px">'+lm.slice().reverse().map(function(m){var t=peek().tools[m.tool]||{};return '<div class="otl-hist" style="align-items:center"><span class="otl-mut" style="width:82px">'+fd(m.at)+'</span><span style="font-size:16px">'+(t.ico||'📦')+'</span><span style="flex:1;min-width:160px"><b>'+esc(t.des||'')+'</b> <span class="otl-num">'+esc(m.tool)+'</span></span><span>'+esc(m.person||'')+'</span><span class="otl-mut">'+esc(m.why||'')+'</span>'+(t.state==='perdu'&&canEdit()?'<button class="otl-btn otl-gh otl-sm" data-oa="found" data-id="'+esc(m.tool)+'">🔵 Retrouvé</button>':t.state&&t.state!=='perdu'?'<span class="otl-tag" style="background:#DBEAFE;color:#1D4ED8">retrouvé</span>':'')+'</div>';}).join('')+'</div>';}
+    return x+'</div>';
+  }
+
+  /* ── Événements ── */
+  function onInput(e){var k=e.target.getAttribute('data-oi');if(!k)return;S[k]=e.target.value;var id=e.target.id,pos=e.target.selectionStart;draw();var el=$(id);if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch(x){}}}
+  function onChange(e){var k=e.target.getAttribute('data-oc');if(k==='end')setEnd(e.target.value);}
+  function onClick(e){
+    var b=e.target.closest('[data-oa]');if(!b||b.disabled)return;var a=b.getAttribute('data-oa'),id=b.getAttribute('data-id'),k=b.getAttribute('data-k'),n=b.getAttribute('data-n');
+    switch(a){
+      case 'tab':S.tab=k;draw();break;
+      case 'pf':S.pf=k;draw();break;
+      case 'tf':S.tf=k;draw();break;
+      case 'lyr':S.lyr=+k;draw();break;
+      case 'psel':S.sel=n;draw();break;
+      case 'goto':S.tab='pers';S.sel=n;S.pf='all';S.q='';S._scrollSel=true;closeModal(true);draw();break;
+      case 'scan-info':openScan('info');break;
+      case 'scan-give':openScan('give');break;
+      case 'scan-back':openScan('back');break;
+      case 'ret':retOne(id);break;
+      case 'lost':lostAsk(id);break;
+      case 'found':foundOne(id);break;
+      case 'depart':departAsk();break;
+      case 'bon':bonPdf();break;
+      case 'tool':toolCard(id);break;
+      case 'add':editTool(null);break;
+      case 'edit':editTool(id);break;
+      case 'labels':printLabels(null);break;
+      case 'label1':printLabels([id]);break;
+      case 'import':importAsk();break;
+      case 'give1':closeModal(true);giveFromCard(id);break;
+    }
+  }
+  function setEnd(v){if(!canEdit())return;var gp=STORE.globalPersons&&STORE.globalPersons[S.sel];if(!gp)return;gp.missionEnd=v||'';gp._modAt=Date.now();
+    try{localStorage.setItem('plan26v5_gp',JSON.stringify(STORE.globalPersons));}catch(e){}save();draw();}
+
+  /* ── Fenêtres ── */
+  function ovEl(){var o=$('otl-ov');if(!o){css();o=document.createElement('div');o.id='otl-ov';document.body.appendChild(o);
+      o.addEventListener('click',function(e){if(e.target===o){closeModal();return;}onModalClick(e);});o.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal();});}return o;}
+  function modal(html,small){var o=ovEl();o.innerHTML='<div class="otl-m'+(small?' sm':'')+'">'+html+'</div>';o.classList.add('on');}
+  function closeModal(silent){stopCam();var o=$('otl-ov');if(o){o.classList.remove('on');o.innerHTML='';}if(!silent&&S.host)draw();}
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'){var o=$('otl-ov');if(o&&o.classList.contains('on'))closeModal();}});
+  function onModalClick(e){
+    var b=e.target.closest('[data-om]');if(!b||b.disabled)return;var a=b.getAttribute('data-om'),id=b.getAttribute('data-id'),i=+b.getAttribute('data-i');
+    switch(a){
+      case 'close':closeModal();break;
+      case 'man':var inp=$('otl-man');onCode(inp.value);inp.value='';inp.focus();break;
+      case 'rm':SC.list.splice(i,1);drawList();break;
+      case 'sigclr':sigClear();break;
+      case 'give':doGive();break;
+      case 'back':doBack();break;
+      case 'lostok':doLost(id);break;
+      case 'departok':doDepart();break;
+      case 'editok':doEdit(id);break;
+      case 'hs':setState(id,'hs');break;
+      case 'unhs':setState(id,'stock');break;
+      case 'del':delTool(id);break;
+      case 'ret':closeModal(true);retOne(id);break;
+      case 'lost':lostAsk(id);break;
+      case 'found':closeModal(true);foundOne(id);break;
+      case 'goto':S.tab='pers';S.sel=b.getAttribute('data-n');S.pf='all';S.q='';S._scrollSel=true;closeModal();break;
+      case 'give1':closeModal(true);giveFromCard(id);break;
+      case 'label1':printLabels([id]);break;
+      case 'edit':editTool(id);break;
+      case 'impok':doImport();break;
+    }
+  }
+
+  /* ── Scanner ── */
+  function openScan(mode,pre){
+    if(mode!=='info'&&!canEdit())return;
+    var p=S.sel&&P(S.sel);if(mode!=='info'&&!p){alert('Choisissez d’abord une personne.');return;}
+    SC.mode=mode;SC.list=[];SC.last='';SC.aff=(STORE.current&&STORE.projects[STORE.current]&&!STORE.projects[STORE.current].closed)?STORE.current:'';
+    var title=mode==='give'?'📷 Donner à '+esc(p.n):mode==='back'?'↩ Retours de '+esc(p.n):'📷 Scanner un outil';
+    var sub=mode==='give'?'Passez les QR codes des outils devant la caméra, l’un après l’autre (bip à chaque outil). La personne signe à la fin.':mode==='back'?'Scannez chaque outil rendu. Ce qui n’est pas scanné reste à son nom.':'Scannez un outil pour savoir où il est.';
+    modal('<div class="otl-mh"><h3>'+title+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:12px">'+sub+'</div>'
+      +'<div class="otl-scan"><div><div class="otl-cam" id="otl-cam">Ouverture de la caméra…</div>'
+      +'<div style="display:flex;gap:6px;margin-top:10px"><input id="otl-man" class="otl-in" placeholder="ou tapez le n° (ex. OUT-004)" autocomplete="off"><button class="otl-btn otl-gh" data-om="man">OK</button></div></div>'
+      +'<div id="otl-scl"></div></div></div>');
+    var mi=$('otl-man');if(mi)mi.addEventListener('keydown',function(e){if(e.key==='Enter'){onCode(mi.value);mi.value='';}});
+    (pre||[]).forEach(function(id){SC.last='';onCode(PFX+id,true);});
+    drawList();startCam();
+  }
+  function startCam(){
+    var cam=$('otl-cam');if(!cam)return;
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){cam.innerHTML='Caméra indisponible sur cet appareil.<br>Tapez le n° de l’outil ci-dessous.';return;}
+    navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false}).then(function(st){
+      if(!$('otl-cam')){st.getTracks().forEach(function(t){t.stop();});return;}
+      SC.stream=st;cam.innerHTML='<video id="otl-vid" playsinline muted></video><div class="fr"></div>';var v=$('otl-vid');v.srcObject=st;v.play().catch(function(){});
+      SC.det=null;try{if('BarcodeDetector' in window)SC.det=new window.BarcodeDetector({formats:['qr_code']});}catch(e){SC.det=null;}
+      var go=function(){var c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
+        (function loop(){if(!SC.stream)return;
+          if(v.readyState>=2&&v.videoWidth){
+            if(SC.det){SC.det.detect(v).then(function(r){if(r&&r[0])onCode(r[0].rawValue);}).catch(function(){});}
+            else if(window.jsQR){var w=Math.min(640,v.videoWidth),h=Math.round(w*v.videoHeight/v.videoWidth);c.width=w;c.height=h;x.drawImage(v,0,0,w,h);var q=window.jsQR(x.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'});if(q&&q.data)onCode(q.data);}
+          }
+          SC.t=setTimeout(loop,220);})();};
+      if(SC.det)go();else loadJs(JSQR,function(){return !!window.jsQR;}).then(go).catch(function(e){cam.insertAdjacentHTML('beforeend','<div style="position:absolute;bottom:6px;left:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;border-radius:8px;padding:4px">'+esc(e.message)+'</div>');});
+    }).catch(function(){cam.innerHTML='Caméra refusée ou absente.<br>Autorisez la caméra pour ce site, ou tapez le n° de l’outil ci-dessous.';});
+  }
+  function stopCam(){if(SC.stream){try{SC.stream.getTracks().forEach(function(t){t.stop();});}catch(e){}SC.stream=null;}clearTimeout(SC.t);}
+  function beep(ok){try{var A=window.AudioContext||window.webkitAudioContext;if(A){beep.a=beep.a||new A();var o=beep.a.createOscillator(),g=beep.a.createGain();o.frequency.value=ok?1250:280;g.gain.value=.08;o.connect(g);g.connect(beep.a.destination);o.start();o.stop(beep.a.currentTime+.12);}}catch(e){}try{if(navigator.vibrate)navigator.vibrate(ok?60:[70,50,70]);}catch(e){}}
+  function onCode(raw,silent){
+    raw=String(raw||'').trim();if(!raw)return;
+    var id=raw.indexOf(PFX)===0?raw.slice(PFX.length):raw;id=normId(id);
+    var now=Date.now();if(id===SC.last&&now-SC.lastAt<2500)return;SC.last=id;SC.lastAt=now; // même QR resté devant la caméra
+    var t=T(id);
+    if(!t){if(!silent)beep(false);scanMsg('QR inconnu : '+id+(raw.indexOf(PFX)===0?'':' (ce n’est pas une étiquette Pétrosphère)'),true);return;}
+    if(SC.mode==='info'){beep(true);stopCam();toolCard(id);return;}
+    if(SC.list.some(function(x){return x.id===id;})){scanMsg(id+' est déjà dans la liste');return;}
+    var w='',ok=true,p=S.sel;
+    if(SC.mode==='give'){
+      if(t.state==='pret'&&t.holder===p){w='Déjà à son nom';ok=false;}
+      else if(t.state==='pret')w='⚠ Actuellement chez <b>'+esc(t.holder)+'</b> depuis le '+fd(t.since)+' → sera TRANSFÉRÉ';
+      else if(t.state==='perdu')w='🔵 Déclaré perdu le '+fd(t.lostAt)+' ('+esc(t.holder||'')+') → sera marqué RETROUVÉ';
+      else if(t.state==='hs')w='⚠ Marqué hors service';
+    }else{
+      if(t.state!=='pret'){w='Pas prêté — déjà '+(t.state==='stock'?'en stock':t.state==='perdu'?'déclaré perdu':'hors service');ok=t.state==='perdu';if(ok)w='🔵 Déclaré perdu → sera marqué RETROUVÉ et remis en stock';}
+      else if(t.holder!==p)w='⚠ Était au nom de <b>'+esc(t.holder)+'</b> — sera rendu quand même';
+    }
+    if(!silent)beep(ok);SC.list.unshift({id:id,w:w,ok:ok});drawList(true);
+  }
+  function scanMsg(m,bad){var el=$('otl-smsg');if(el){el.textContent=m;el.style.color=bad?'#DC2626':'#4B4868';clearTimeout(scanMsg.t);scanMsg.t=setTimeout(function(){if(el)el.textContent='';},3000);}}
+  function drawList(fl){
+    var el=$('otl-scl');if(!el)return;var n=SC.list.filter(function(x){return x.ok;}).length,p=S.sel;
+    var x='<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="font-size:14px">'+(SC.mode==='give'?'Outils à lui donner':'Outils rendus')+' ('+n+')</b>';
+    if(SC.mode==='give')x+='<label class="otl-mut" style="margin-left:auto;display:flex;gap:6px;align-items:center">Affaire <select id="otl-aff" class="otl-in" style="width:auto;padding:5px 8px"><option value="">— Dépôt / sans affaire —</option>'+affs().map(function(k){return '<option value="'+esc(k)+'"'+(k===SC.aff?' selected':'')+'>'+esc(affLbl(k))+'</option>';}).join('')+'</select></label>';
+    x+='</div><div id="otl-smsg" style="font-size:12px;font-weight:700;min-height:16px;margin-bottom:4px"></div>';
+    if(!SC.list.length)x+='<div style="border:2px dashed #E7E5F2;border-radius:12px;padding:30px;text-align:center;color:#8A87A6">Aucun outil scanné pour l’instant</div>';
+    SC.list.forEach(function(it,i){var t=T(it.id);if(!t)return;x+='<div class="otl-tc'+(fl&&i===0?' fl':'')+'" style="'+(it.ok?'':'opacity:.55')+'"><div class="otl-ico">'+(t.ico||'📦')+'</div><div style="flex:1;min-width:0"><div style="font-weight:800">'+esc(t.des)+'</div><div class="otl-mut"><span class="otl-num">'+esc(t.id)+'</span> · réf. '+esc(t.ref||'—')+' · qté '+(t.qty||1)+'</div>'+(it.w?'<div style="font-size:11.5px;margin-top:3px">'+it.w+'</div>':'')+'</div><button class="otl-x" style="width:28px;height:28px;font-size:12px" data-om="rm" data-i="'+i+'">✕</button></div>';});
+    if(n){
+      if(SC.mode==='give')x+='<div style="margin-top:12px"><div class="otl-mut" style="margin-bottom:6px"><b style="color:#1C1A33">Signature de '+esc(p)+'</b> — « Je reconnais avoir reçu ce matériel et m’engage à le restituer. »</div><canvas class="otl-sig" id="otl-sig"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="otl-btn otl-gh" data-om="sigclr">Effacer</button><button class="otl-btn otl-ac otl-big" style="flex:1" data-om="give">✓ Affilier '+n+' outil(s) à '+esc(p)+'</button></div></div>';
+      else x+='<button class="otl-btn otl-gn otl-big" style="width:100%;margin-top:12px" data-om="back">✓ Enregistrer '+n+' retour(s)</button>';
+    }
+    var keepAff=$('otl-aff')?$('otl-aff').value:null;
+    el.innerHTML=x;
+    if(keepAff!=null&&$('otl-aff'))$('otl-aff').value=keepAff;
+    if($('otl-aff'))$('otl-aff').addEventListener('change',function(e){SC.aff=e.target.value;});
+    if(n&&SC.mode==='give')sigInit();
+  }
+  function sigInit(){var c=$('otl-sig');if(!c)return;var r=c.getBoundingClientRect();c.width=Math.max(10,r.width*2);c.height=Math.max(10,r.height*2);var x=c.getContext('2d');x.scale(2,2);x.lineWidth=2.4;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#1C1A33';SIG.has=false;var dn=false;
+    function pt(e){var b=c.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
+    c.onpointerdown=function(e){dn=true;var p=pt(e);x.beginPath();x.moveTo(p[0],p[1]);try{c.setPointerCapture(e.pointerId);}catch(er){}e.preventDefault();};
+    c.onpointermove=function(e){if(!dn)return;var p=pt(e);x.lineTo(p[0],p[1]);x.stroke();SIG.has=true;};
+    c.onpointerup=c.onpointercancel=function(){dn=false;};}
+  function sigClear(){var c=$('otl-sig');if(c){c.getContext('2d').clearRect(0,0,c.width,c.height);SIG.has=false;}}
+  // Signature réduite (PNG) → stockage « planning/outillage_sig/<id>.png » ; sans réseau : gardée dans le mouvement (petite image)
+  function sigPack(){var c=$('otl-sig');if(!c)return null;var o=document.createElement('canvas');o.width=420;o.height=Math.round(420*c.height/c.width);var g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,o.height);g.drawImage(c,0,0,o.width,o.height);return o;}
+  function sigUpload(canvas,id){return new Promise(function(res){var sb=SB();if(!sb||!canvas){res(null);return;}
+    canvas.toBlob(function(blob){var path='outillage_sig/'+id+'.png';sb.upload(path,blob,{contentType:'image/png',upsert:true}).then(function(r){res(r&&!r.error?path:null);}).catch(function(){res(null);});},'image/png');});}
+
+  function doGive(){
+    if(!SIG.has){alert('La personne doit signer pour confirmer qu’elle a reçu le matériel.');return;}
+    var p=S.sel,aff=$('otl-aff')?$('otl-aff').value:SC.aff,grp=uid('g'),items=SC.list.filter(function(x){return x.ok;}),cv=sigPack(),n=0;
+    var small=null;try{small=cv?cv.toDataURL('image/jpeg',.6):null;}catch(e){}
+    var ids=[];
+    items.forEach(function(it){var t=T(it.id);if(!t)return;
+      if(t.state==='perdu')addMove({type:'found',tool:t.id,person:t.holder||''});
+      else if(t.state==='pret'&&t.holder!==p)addMove({type:'xfer',tool:t.id,person:t.holder,why:'Transféré à '+p});
+      t.state='pret';t.holder=p;t.since=nowIso();t.aff=aff||'';delete t.lostAt;touch(t);
+      var m=addMove({type:'give',tool:t.id,person:p,aff:aff||'',grp:grp});ids.push(m.id);n++;});
+    save();stopCam();closeModal(true);draw();toast('✓ '+n+' outil(s) affilié(s) à '+p+' — signé');
+    sigUpload(cv,grp).then(function(path){var M=D().moves;ids.forEach(function(id){var m=M[id];if(!m)return;if(path)m.sig=path;else if(small)m.sigData=small;});save();});
+  }
+  function doBack(){
+    var n=0;SC.list.filter(function(x){return x.ok;}).forEach(function(it){var t=T(it.id);if(!t)return;
+      if(t.state==='perdu')addMove({type:'found',tool:t.id,person:t.holder||''});
+      else addMove({type:'ret',tool:t.id,person:t.holder||''});
+      t.state='stock';t.holder='';t.since='';t.aff='';delete t.lostAt;touch(t);n++;});
+    save();stopCam();closeModal(true);draw();toast('✓ '+n+' outil(s) rendu(s), remis en stock');
+  }
+  function giveFromCard(id){if(!S.sel){alert('Choisissez d’abord la personne dans « Par personne ».');S.tab='pers';draw();return;}openScan('give',[id]);}
+
+  /* ── Fiche d'un outil ── */
+  function toolCard(id){
+    var t=T(id);if(!t){alert('Outil introuvable : '+id);return;}var ed=canEdit();
+    var hist=moves().filter(function(m){return m.tool===id;}).reverse().slice(0,20);
+    modal('<div class="otl-mh"><h3>'+(t.ico||'📦')+' '+esc(t.des)+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb">'
+      +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span class="otl-num" style="font-size:18px">'+esc(t.id)+'</span><span class="otl-mut">réf. '+esc(t.ref||'—')+' · qté '+(t.qty||1)+'</span>'+stTag(t)
+      +(t.state==='pret'?'<span class="otl-mut">depuis le '+fd(t.since)+' ('+days(t.since)+' j)'+(t.aff?' · '+esc(affLbl(t.aff)):'')+'</span>':'')+(t.state==='perdu'?'<span class="otl-mut">le '+fd(t.lostAt)+' — '+esc(t.holder||'')+'</span>':'')+'</div>'
+      +'<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">'
+      +(t.state==='pret'?'<button class="otl-btn otl-ac" data-om="goto" data-n="'+esc(t.holder)+'">👷 Voir '+esc(t.holder)+'</button>'+(ed?'<button class="otl-btn otl-gn" data-om="ret" data-id="'+esc(id)+'">↩ Rendu</button><button class="otl-btn otl-rd" data-om="lost" data-id="'+esc(id)+'">Déclarer perdu</button>':''):'')
+      +(t.state==='stock'&&ed&&S.sel?'<button class="otl-btn otl-ac" data-om="give1" data-id="'+esc(id)+'">📷 Donner à '+esc(S.sel)+'</button>':'')
+      +(t.state==='perdu'&&ed?'<button class="otl-btn otl-gh" data-om="found" data-id="'+esc(id)+'">🔵 Retrouvé (remettre en stock)</button>':'')
+      +'<button class="otl-btn otl-gh" data-om="label1" data-id="'+esc(id)+'">🖨 Étiquette</button>'
+      +(ed?'<button class="otl-btn otl-gh" data-om="edit" data-id="'+esc(id)+'">✎ Modifier</button>'+(t.state==='stock'?'<button class="otl-btn otl-gh" data-om="hs" data-id="'+esc(id)+'">Hors service</button>':'')+(t.state==='hs'?'<button class="otl-btn otl-gh" data-om="unhs" data-id="'+esc(id)+'">Remettre en service</button>':''):'')
+      +'</div><div style="margin-top:16px"><b>Historique de l’outil</b>'+(hist.length?hist.map(function(m){var lb={give:'🟣 Donné à',ret:'🟢 Rendu par',lost:'🔴 Perdu par',found:'🔵 Retrouvé',xfer:'🟠 Repris à'}[m.type]||m.type;
+        return '<div class="otl-hist"><span class="otl-mut" style="width:82px">'+fd(m.at)+'</span><span style="font-weight:700">'+lb+'</span><b>'+esc(m.person||'')+'</b>'+(m.aff?'<span class="otl-mut">'+esc(affLbl(m.aff))+'</span>':'')+(m.why?'<span class="otl-mut">'+esc(m.why)+'</span>':'')+(m.sig||m.sigData?'<span class="otl-mut">✍ signé</span>':'')+'</div>';}).join(''):'<div class="otl-mut" style="margin-top:6px">Jamais prêté.</div>')+'</div></div>');
+  }
+  function retOne(id){if(!canEdit())return;var t=T(id);if(!t)return;addMove({type:'ret',tool:id,person:t.holder||''});t.state='stock';t.holder='';t.since='';t.aff='';touch(t);save();draw();toast('✓ '+id+' rendu, remis en stock');}
+  function foundOne(id){if(!canEdit())return;var t=T(id);if(!t)return;addMove({type:'found',tool:id,person:t.holder||''});t.state='stock';t.holder='';t.since='';t.aff='';delete t.lostAt;touch(t);save();draw();toast('🔵 '+id+' retrouvé, remis en stock');}
+  function setState(id,st){var t=T(id);if(!t||!canEdit())return;t.state=st;touch(t);save();toolCard(id);draw();}
+  function lostAsk(id){if(!canEdit())return;var t=T(id);if(!t)return;
+    modal('<div class="otl-mh"><h3>🔴 Déclarer perdu / volé</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-tc"><div class="otl-ico">'+(t.ico||'📦')+'</div><div><b>'+esc(t.des)+'</b><div class="otl-mut">'+esc(t.id)+(t.holder?' · chez '+esc(t.holder)+' depuis le '+fd(t.since):'')+'</div></div></div>'
+      +'<div class="otl-f" style="margin-top:10px">CE QUI S’EST PASSÉ<select id="otl-why"><option>Non rendu en fin de mission</option><option>Volé sur chantier</option><option>Perdu</option><option>Cassé / hors d’usage</option></select></div>'
+      +'<div class="otl-f" style="margin-top:10px">COMMENTAIRE<input id="otl-wc" placeholder="Ex. : vol dans le container le 12/11, plainte déposée"></div>'
+      +'<div class="otl-mut" style="margin-top:10px">L’outil reste au nom de '+esc(t.holder||'—')+' dans le bilan des pertes. S’il réapparaît, scannez-le : il sera marqué « retrouvé ».</div>'
+      +'<button class="otl-btn otl-rdf otl-big" style="width:100%;margin-top:14px" data-om="lostok" data-id="'+esc(id)+'">Déclarer perdu</button></div>',true);}
+  function doLost(id){var t=T(id);if(!t)return;var w=$('otl-why').value,c=$('otl-wc').value.trim();addMove({type:'lost',tool:id,person:t.holder||'',why:w+(c?' — '+c:'')});t.state='perdu';t.lostAt=nowIso();touch(t);save();closeModal(true);draw();toast('🔴 '+id+' déclaré perdu'+(t.holder?' ('+t.holder+')':''));}
+  function departAsk(){if(!canEdit())return;var p=P(S.sel),held=heldBy(S.sel);if(!held.length)return;
+    modal('<div class="otl-mh"><h3>🏁 Départ / fin de mission — '+esc(p.n)+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:10px">Pour chaque outil : rendu ou perdu. Rien ne reste « en sa possession » après son départ.</div>'
+      +held.map(function(t){return '<div class="otl-tc"><div class="otl-ico">'+(t.ico||'📦')+'</div><div style="flex:1;min-width:0"><b>'+esc(t.des)+'</b><div class="otl-mut">'+esc(t.id)+' · depuis le '+fd(t.since)+'</div></div><label style="font-weight:800;color:#16A34A;white-space:nowrap"><input type="radio" name="otl-d-'+esc(t.id)+'" value="r" checked> Rendu</label><label style="font-weight:800;color:#DC2626;margin-left:10px;white-space:nowrap"><input type="radio" name="otl-d-'+esc(t.id)+'" value="l"> Perdu</label></div>';}).join('')
+      +'<div class="otl-mut" style="margin:12px 0 6px"><b style="color:#1C1A33">Signature de '+esc(p.n)+'</b> (solde du matériel)</div><canvas class="otl-sig" id="otl-sig"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="otl-btn otl-gh" data-om="sigclr">Effacer</button>'
+      +'<button class="otl-btn otl-ac otl-big" style="flex:1" data-om="departok">✓ Valider le solde matériel</button></div></div>');sigInit();}
+  function doDepart(){var p=S.sel,r=0,l=0,grp=uid('g'),cv=SIG.has?sigPack():null,ids=[];
+    heldBy(p).forEach(function(t){var el=document.querySelector('input[name="otl-d-'+t.id.replace(/"/g,'')+'"]:checked'),v=el?el.value:'r';
+      if(v==='l'){addMove({type:'lost',tool:t.id,person:p,why:'Non rendu au départ / fin de mission'});t.state='perdu';t.lostAt=nowIso();l++;}
+      else{ids.push(addMove({type:'ret',tool:t.id,person:p,grp:grp,why:'Départ / fin de mission'}).id);t.state='stock';t.holder='';t.since='';t.aff='';r++;}
+      touch(t);});
+    save();closeModal(true);draw();toast('✓ Solde matériel : '+r+' rendu(s), '+l+' perdu(s)');
+    if(cv)sigUpload(cv,grp).then(function(path){if(!path)return;var M=D().moves;ids.forEach(function(id){if(M[id])M[id].sig=path;});save();});}
+
+  /* ── Ajouter / modifier un outil ── */
+  function editTool(id){if(!canEdit())return;var t=id?T(id):null;
+    modal('<div class="otl-mh"><h3>'+(t?'✎ Modifier '+esc(t.id):'＋ Ajouter un outil')+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-g2">'
+      +'<div class="otl-f">N°<input id="otl-a1" value="'+esc(t?t.id:nextId())+'"'+(t?' disabled':'')+'></div>'
+      +'<div class="otl-f">DÉSIGNATION *<input id="otl-a2" value="'+esc(t?t.des:'')+'" placeholder="Perceuse visseuse 18V"></div>'
+      +'<div class="otl-f">RÉFÉRENCE<input id="otl-a3" value="'+esc(t?t.ref:'')+'" placeholder="DHP482Z"></div>'
+      +'<div class="otl-f">QUANTITÉ (sous ce QR)<input id="otl-a4" type="number" min="1" value="'+(t?t.qty||1:1)+'"></div>'
+      +'<div class="otl-f">TYPE<select id="otl-a5">'+CATS.map(function(c){return '<option value="'+c[0]+'"'+(t&&t.ico===c[0]?' selected':'')+'>'+c[0]+' '+c[1]+'</option>';}).join('')+'</select></div></div>'
+      +(t?'':'<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600"><input type="checkbox" id="otl-a6" checked> Imprimer son étiquette QR tout de suite</label>')
+      +'<div style="display:flex;gap:8px;margin-top:14px">'+(t&&t.state!=='pret'?'<button class="otl-btn otl-rd" data-om="del" data-id="'+esc(t.id)+'">🗑 Supprimer</button>':'')+'<button class="otl-btn otl-ac otl-big" style="flex:1" data-om="editok" data-id="'+esc(t?t.id:'')+'">'+(t?'Enregistrer':'Ajouter')+'</button></div></div>',true);
+    var f=$('otl-a2');if(f)f.focus();}
+  function doEdit(id){var des=$('otl-a2').value.trim();if(!des){alert('La désignation est obligatoire.');return;}
+    var nid=id||normId($('otl-a1').value);if(!nid){alert('Le n° est obligatoire.');return;}
+    var all=D().tools,t=id?all[id]:null;
+    if(!id){if(all[nid]&&!all[nid].deleted){alert('Le n° '+nid+' existe déjà.');return;}t={id:nid,state:'stock',holder:'',since:'',aff:''};all[nid]=t;}
+    t.des=des;t.ref=$('otl-a3').value.trim();t.qty=Math.max(1,+$('otl-a4').value||1);t.ico=$('otl-a5').value;delete t.deleted;touch(t);
+    var pr=!id&&$('otl-a6')&&$('otl-a6').checked;save();closeModal(true);draw();toast('✓ '+nid+(id?' modifié':' ajouté'));if(pr)printLabels([nid]);}
+  function delTool(id){var t=T(id);if(!t||t.state==='pret')return;if(!confirm('Supprimer l’outil '+id+' — '+t.des+' ?\n\nSon historique reste dans les pertes / mouvements.'))return;t.deleted=true;touch(t);save();closeModal(true);draw();}
+
+  /* ── Étiquettes QR (planche A4) ── */
+  function printLabels(ids){
+    var ls=ids?ids.map(T).filter(Boolean):tools().filter(function(t){var q=S.tq.trim().toLowerCase();return t.state!=='perdu'&&(S.tf==='all'||t.state===S.tf)&&(!q||(t.id+' '+t.des+' '+t.ref+' '+(t.holder||'')).toLowerCase().indexOf(q)>=0);});
+    if(!ls.length){alert('Aucun outil à étiqueter.');return;}
+    var w=window.open('','_blank');if(!w){alert('Autorisez les fenêtres pour ce site.');return;}
+    w.document.write('<p style="font-family:Arial">Préparation des étiquettes…</p>');
+    loadJs(QRGEN,function(){return !!window.qrcode;}).then(function(){
+      var cells=ls.sort(function(a,b){return natCmp(a.id,b.id);}).map(function(t){var g=window.qrcode(0,'M');g.addData(PFX+t.id);g.make();
+        return '<div class="l"><div class="q">'+g.createSvgTag({cellSize:4,margin:1,scalable:true})+'</div><div class="t"><span class="e">PROPRIÉTÉ ELS — NE PAS EMPORTER</span><b>'+esc(t.id)+'</b><small>'+esc(t.des)+(t.ref?'<br>réf. '+esc(t.ref):'')+(t.qty>1?' · qté '+t.qty:'')+'</small></div></div>';}).join('');
+      var html='<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Etiquettes_outillage</title><style>body{font-family:Arial,sans-serif;margin:0;background:#E5E7EB}.bar{position:sticky;top:0;background:#1C1A33;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center}.bar button{border:none;border-radius:8px;padding:8px 14px;font-weight:800;cursor:pointer}'
+        +'.pg{width:210mm;margin:10px auto;background:#fff;padding:8mm}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm}.l{border:1px dashed #999;border-radius:3mm;padding:2.5mm;display:flex;gap:2.5mm;align-items:center;break-inside:avoid;height:33mm}.q{width:27mm;height:27mm;flex-shrink:0}.q svg{width:27mm;height:27mm}.t{min-width:0}b{font-size:13pt;display:block;font-family:Consolas,monospace}small{font-size:7.5pt;color:#222;display:block;max-height:11mm;overflow:hidden}.e{font-size:5.5pt;color:#B91C1C;font-weight:bold;display:block}'
+        +'@page{size:A4;margin:8mm}@media print{body{background:#fff}.bar{display:none}.pg{margin:0;padding:0;width:auto}}</style></head><body><div class="bar"><b>Étiquettes QR — '+ls.length+' outil(s)</b><span style="flex:1"></span><button onclick="print()">🖨 Imprimer</button></div><div class="pg"><div class="g">'+cells+'</div></div><script>setTimeout(function(){print()},500)<\/script></body></html>';
+      w.document.open();w.document.write(html);w.document.close();
+    }).catch(function(e){w.close();alert(e.message);});
+  }
+
+  /* ── Bon de prêt (PDF) ── */
+  function bonPdf(){
+    var p=P(S.sel),held=heldBy(S.sel);if(!p||!held.length)return;
+    var w=window.open('','_blank');if(!w){alert('Autorisez les fenêtres pour ce site.');return;}
+    w.document.write('<p style="font-family:Arial">Préparation du bon de prêt…</p>');
+    var gives={};held.forEach(function(t){var m=moves().filter(function(x){return x.tool===t.id&&x.type==='give'&&x.person===p.n;}).pop();if(m)gives[t.id]=m;});
+    var sigs={};Object.keys(gives).forEach(function(k){var m=gives[k];if(m.sig)sigs[m.sig]=null;});
+    var sb=SB();
+    Promise.all(Object.keys(sigs).map(function(path){return sb?sb.download(path).then(function(r){if(!r||r.error||!r.data)return;return new Promise(function(res){var fr=new FileReader();fr.onload=function(){sigs[path]=fr.result;res();};fr.onerror=function(){res();};fr.readAsDataURL(r.data);});}).catch(function(){}):null;})).then(function(){
+      var logo=(typeof LOGO_ELS_B64!=='undefined'&&String(LOGO_ELS_B64).indexOf('data:')===0)?'<img src="'+LOGO_ELS_B64+'" style="height:46px">':'';
+      var used={},sigImgs='';
+      held.forEach(function(t){var m=gives[t.id];if(!m)return;var src=m.sig?sigs[m.sig]:m.sigData;var key=m.grp||m.id;if(src&&!used[key]){used[key]=1;sigImgs+='<div class="sg"><img src="'+src+'"><div>Signé le '+fd(m.at)+'</div></div>';}});
+      var rows=held.map(function(t){var m=gives[t.id];return '<tr><td class="n">'+esc(t.id)+'</td><td>'+esc(t.des)+'</td><td>'+esc(t.ref||'')+'</td><td style="text-align:center">'+(t.qty||1)+'</td><td>'+fd(t.since)+'</td><td>'+esc(affLbl(t.aff))+'</td><td style="text-align:center">'+(m&&(m.sig||m.sigData)?'✍':'')+'</td></tr>';}).join('');
+      var d=new Date(),ds=d.toLocaleDateString('fr-FR');
+      var html='<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Bon_de_pret_'+esc(p.n.replace(/[^\w]+/g,'_'))+'_'+d.toISOString().slice(0,10).replace(/-/g,'')+'</title><style>body{font-family:Arial,sans-serif;margin:0;background:#E5E7EB;color:#111}.bar{position:sticky;top:0;background:#1C1A33;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center}.bar button{border:none;border-radius:8px;padding:8px 14px;font-weight:800;cursor:pointer}'
+        +'.pg{width:210mm;margin:10px auto;background:#fff;padding:14mm 14mm}.hd{display:flex;align-items:center;gap:14px;border-bottom:2px solid #EFEDF7;padding-bottom:10px;margin-bottom:14px}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:10px}th{background:#F3F2FA;text-align:left;padding:6px;border:1px solid #DDD}td{padding:6px;border:1px solid #DDD}.n{font-family:Consolas,monospace;font-weight:bold}.eng{margin-top:18px;font-size:12px;line-height:1.5;border:1px solid #DDD;border-radius:6px;padding:10px}.sgs{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px}.sg{text-align:center;font-size:10px;color:#555}.sg img{height:60px;border-bottom:1px solid #999;display:block;margin-bottom:3px}'
+        +'@page{size:A4;margin:10mm}@media print{body{background:#fff}.bar{display:none}.pg{margin:0;padding:0;width:auto}}</style></head><body><div class="bar"><b>Bon de prêt — '+esc(p.n)+'</b><span style="flex:1"></span><button onclick="print()">🖨 Imprimer / Enregistrer en PDF</button></div>'
+        +'<div class="pg"><div class="hd">'+logo+'<div style="flex:1"><h1>BON DE PRÊT D’OUTILLAGE</h1><div style="font-size:13px;margin-top:3px"><b>'+esc(p.n)+'</b> — '+(p.t==='int'?'Intérimaire':p.t==='els'?'ELS':'')+(p.end?' · fin de mission '+fd(p.end):'')+'</div></div><div style="color:#B91C1C;font-weight:bold;font-size:12px">Édité le '+ds+'</div></div>'
+        +'<div style="font-size:12px">Matériel en sa possession à cette date : <b>'+held.length+' outil(s)</b></div>'
+        +'<table><tr><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>Remis le</th><th>Affaire</th><th>Signé</th></tr>'+rows+'</table>'
+        +'<div class="eng">Je reconnais avoir reçu le matériel ci-dessus, propriété de l’entreprise, et m’engage à en prendre soin et à le restituer en bon état à la demande de l’entreprise ou au plus tard à la fin de ma mission / de mon contrat.</div>'
+        +(sigImgs?'<div style="margin-top:14px;font-size:12px;font-weight:bold">Signature(s) recueillie(s) lors de la remise</div><div class="sgs">'+sigImgs+'</div>':'')
+        +'</div><script>setTimeout(function(){print()},500)<\/script></body></html>';
+      w.document.open();w.document.write(html);w.document.close();
+    });
+  }
+
+  /* ── Import Excel (N°, Désignation, Référence, Quantité) ── */
+  var IMP=null;
+  function importAsk(){if(!canEdit())return;var inp=document.createElement('input');inp.type='file';inp.accept='.xlsx,.xls,.csv';
+    inp.onchange=function(){var f=inp.files&&inp.files[0];if(!f)return;loadJs(XLSXJS,function(){return !!window.XLSX;}).then(function(){var fr=new FileReader();fr.onload=function(){try{readImport(new Uint8Array(fr.result),f.name);}catch(e){alert('Fichier illisible : '+e.message);}};fr.readAsArrayBuffer(f);}).catch(function(e){alert(e.message);});};
+    inp.click();}
+  function readImport(data,name){
+    var wb=window.XLSX.read(data,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]],rows=window.XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+    var hr=-1,c={};for(var i=0;i<Math.min(rows.length,30);i++){var r=rows[i].map(function(v){return String(v).trim().toLowerCase();});var di=r.findIndex(function(v){return /d[ée]signation|libell[ée]|description/.test(v);});
+      if(di>=0){hr=i;c.des=di;c.num=r.findIndex(function(v){return /^(n°|no|n\.|num|numéro|numero|code|id|repère|repere)/.test(v);});c.ref=r.findIndex(function(v,j){return j!==di&&/r[ée]f/.test(v);});c.qty=r.findIndex(function(v){return /qt|quantit/.test(v);});break;}}
+    if(hr<0){alert('Colonne « Désignation » introuvable dans la 1re feuille.');return;}
+    var out=[],seen={},nx=+(nextId().slice(4));
+    if(c.num>=0)rows.slice(hr+1).forEach(function(r){var m=/^OUT-(\d+)$/.exec(normId(r[c.num]));if(m)nx=Math.max(nx,+m[1]+1);}); // n° auto après ceux du fichier
+    rows.slice(hr+1).forEach(function(r){var des=String(r[c.des]||'').trim();if(!des)return;var id=c.num>=0?normId(r[c.num]):'';if(!id){id='OUT-'+String(nx++).padStart(3,'0');}
+      if(seen[id])return;seen[id]=1;out.push({id:id,des:des,ref:c.ref>=0?String(r[c.ref]||'').trim():'',qty:c.qty>=0?Math.max(1,parseInt(r[c.qty],10)||1):1});});
+    var ex=peek().tools,nNew=out.filter(function(t){return !ex[t.id]||ex[t.id].deleted;}).length;
+    IMP=out;
+    modal('<div class="otl-mh"><h3>⬆ Importer « '+esc(name)+' »</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div style="font-size:14px"><b>'+out.length+'</b> outil(s) lu(s) : <b style="color:#16A34A">'+nNew+' nouveau(x)</b>, '+(out.length-nNew)+' déjà connu(s) (désignation / référence / quantité mises à jour, sans toucher à qui l’a).</div>'
+      +'<div style="max-height:46vh;overflow:auto;margin-top:10px;border:1px solid #E7E5F2;border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr><th style="text-align:left;padding:6px">N°</th><th style="text-align:left;padding:6px">Désignation</th><th style="text-align:left;padding:6px">Référence</th><th style="padding:6px">Qté</th><th></th></tr>'
+      +out.slice(0,300).map(function(t){return '<tr><td style="padding:5px 6px" class="otl-num">'+esc(t.id)+'</td><td style="padding:5px 6px">'+esc(t.des)+'</td><td style="padding:5px 6px;color:#8A87A6">'+esc(t.ref)+'</td><td style="text-align:center">'+t.qty+'</td><td>'+(ex[t.id]&&!ex[t.id].deleted?'<span class="otl-tag otl-oth">connu</span>':'<span class="otl-tag" style="background:#DCFCE7;color:#15803D">nouveau</span>')+'</td></tr>';}).join('')+'</table></div>'
+      +'<button class="otl-btn otl-ac otl-big" style="width:100%;margin-top:14px" data-om="impok">✓ Importer '+out.length+' outil(s)</button></div>');}
+  function doImport(){if(!IMP)return;var all=D().tools,n=0;IMP.forEach(function(r){var t=all[r.id];if(!t||t.deleted){t={id:r.id,state:'stock',holder:'',since:'',aff:'',ico:'📦'};all[r.id]=t;delete t.deleted;}
+      t.des=r.des;t.ref=r.ref;t.qty=r.qty;touch(t);n++;});IMP=null;save();closeModal(true);S.tab='tools';draw();toast('✓ '+n+' outil(s) importé(s) — pensez aux étiquettes QR');}
+
+  function toast(m){var t=$('otl-toast');if(!t){t=document.createElement('div');t.id='otl-toast';t.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1C1A33;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;font-size:13px;z-index:9100;box-shadow:0 8px 24px rgba(0,0,0,.3);display:none;max-width:90vw';document.body.appendChild(t);}
+    t.textContent=m;t.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(function(){t.style.display='none';},3000);}
+
+  return {render:render,refresh:refresh,leave:leave,canView:canView,canEdit:canEdit,countHeld:countHeld,_scan:onCode,_S:S,_SC:SC};
+})();
+</script>
+
 <div id="sec-side" aria-label="Affaires"></div>
 <script>
 window.PetroNav=(function(){
@@ -31259,6 +31816,9 @@ window.PetroNav=(function(){
         on:function(){return !qrOpen()&&nbOn()==='personnel'&&window._personnelTab==='equipe';},go:function(){switchPersonnelTab('equipe');}},
       {k:'absences',lbl:'Absences',vis:function(){return secVis('.nb[data-tab="personnel"]')&&secVis('[data-pt="absences"]');},
         on:function(){return !qrOpen()&&nbOn()==='personnel'&&window._personnelTab==='absences';},go:function(){switchPersonnelTab('absences');}},
+      // (01/12/2026) Outillage : qui a quel outil (droit « outillage », admin)
+      {k:'outil',lbl:'Outillage',vis:function(){return !!(window.Outillage&&window.Outillage.canView());},
+        on:function(){return !qrOpen()&&nbOn()==='outillage';},go:function(){switchTab('outillage');}},
       {k:'annu',lbl:'Annuaire',vis:function(){return secVis('.nb[data-tab="personnel"]')&&secVis('[data-pt="search"]');},
         on:function(){return !qrOpen()&&nbOn()==='personnel'&&window._personnelTab==='search';},go:function(){switchPersonnelTab('search');}}
     ]
@@ -31533,7 +32093,8 @@ window.PetroNav=(function(){
 (function(){
   var _back=window.petroHubBackToHub,_show=window.showHub;
   // Petite étiquette « QR Code » de la tuile Équipe : seulement pour ceux qui y ont accès
-  function hubChips(){try{var c=document.getElementById('petro-hub-chip-qr');if(c)c.style.display=(window.CURRENT_ROLE==='admin'||(typeof hasView==='function'&&hasView('qr_feuille')))?'':'none';}catch(e){}}
+  function hubChips(){try{var c=document.getElementById('petro-hub-chip-qr');if(c)c.style.display=(window.CURRENT_ROLE==='admin'||(typeof hasView==='function'&&hasView('qr_feuille')))?'':'none';
+    var o=document.getElementById('petro-hub-chip-outil');if(o)o.style.display=(window.Outillage&&window.Outillage.canView())?'':'none';}catch(e){}}
   if(typeof _back==='function')window.petroHubBackToHub=function(){try{PetroNav.leave();}catch(e){}var r=_back.apply(this,arguments);hubChips();return r;};
   if(typeof _show==='function')window.showHub=function(){try{PetroNav.leave();}catch(e){}var r=_show.apply(this,arguments);hubChips();return r;};
 })();
