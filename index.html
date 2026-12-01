@@ -699,7 +699,13 @@
       }else out[nm]=l;
     });
     Object.keys(remoteGP).forEach(function(nm){
-      if(out[nm]||localDel[nm]||remoteDel[nm])return;
+      if(out[nm])return;
+      // (01/12/2026, bug « Remy Carrot ») une personne supprimée puis RE-AJOUTÉE par un collègue (fiche plus récente
+      // que la marque de suppression) doit revenir. Avant, la vieille marque locale la refusait pour toujours : ce poste
+      // effaçait alors ses cases du Planning réunion (semaine en cours et suivantes) et renvoyait ce nettoyage à tout le monde.
+      var rt=(remoteGP[nm]&&remoteGP[nm]._modAt)||0;
+      if(localDel[nm]&&!(rt>localDel[nm]))return;
+      if(remoteDel[nm]&&!(rt>remoteDel[nm]))return;
       out[nm]=remoteGP[nm];
     });
     return out;
@@ -6196,7 +6202,10 @@ function getSvc(k){return SERVICES.find(function(s){return s.k===k;})||{k:k,l:k,
 // Les journées de feuille d'heure de l'ancien nom sont VIDÉES et horodatées (pas supprimées) : la fusion
 // des heures (_mergeFh) garde sinon la copie du serveur, et les heures comptaient en DOUBLE (ancien + nouveau nom).
 // Une journée identique des deux côtés (déjà dupliquée par un ancien renommage) n'est gardée qu'une fois.
-function _renamePersonData(olds,newNm){
+// opts.noSum (01/12/2026, transfert d'une personne supprimée vers son vrai nom, règle de l'utilisateur : « c'est la même
+// personne, ça ne doit pas s'additionner ») : un jour rempli sous les DEUX noms garde la saisie la plus récente (_fhModAt).
+function _renamePersonData(olds,newNm,opts){
+  opts=opts||{};
   var now=Date.now(),isOld=function(n){return olds.indexOf(n)>=0;};
   var dedupe=function(arr,key){var s={};return arr.filter(function(x){var k=key(x);if(s[k])return false;s[k]=1;return true;});};
   Object.keys(STORE.projects||{}).forEach(function(aff){
@@ -6216,7 +6225,9 @@ function _renamePersonData(olds,newNm){
         var ls=src[w][d];if(!Array.isArray(ls)||!ls.length)return;
         if(!p.fh[newNm])p.fh[newNm]={};if(!p.fh[newNm][w])p.fh[newNm][w]={};
         var cur=p.fh[newNm][w][d];
-        if(Array.isArray(cur)&&cur.length){if(JSON.stringify(cur)!==JSON.stringify(ls))p.fh[newNm][w][d]=cur.concat(ls);}
+        if(Array.isArray(cur)&&cur.length){if(JSON.stringify(cur)!==JSON.stringify(ls)){
+          if(opts.noSum){var ta=(((p._fhModAt||{})[newNm]||{})[w]||{})[d]||0,tb=(((p._fhModAt||{})[o]||{})[w]||{})[d]||0;if(tb>ta)p.fh[newNm][w][d]=ls.slice();}
+          else p.fh[newNm][w][d]=cur.concat(ls);}}
         else p.fh[newNm][w][d]=ls.slice();
         src[w][d]=[];stamp(newNm,w,d);stamp(o,w,d);
       });});
@@ -21516,6 +21527,41 @@ function fhErasePersonHours(nm){
 // Bouton du récap : effacer les heures restantes d'une personne qui a déjà
 // été supprimée de l'annuaire (heures invisibles dans la feuille d'heure,
 // puisque la personne n'y apparaît plus, mais toujours comptées).
+// (01/12/2026, demande de l'utilisateur : « Logan » supprimé de l'annuaire, recréé « Logan JACQUOT » ; ses heures
+// doivent rester) : liste des personnes de l'annuaire vers qui transférer les heures d'une personne supprimée.
+// Présélection = le nom qui commence par le nom supprimé (« Logan » → « Logan JACQUOT »).
+function _rcTransferOpts(nm){
+  var gp=_getGlobalPersons(),del=STORE._deletedPersons||{},n0=_pnNorm(nm);
+  var ks=Object.keys(gp).filter(function(k){return !del[k]&&k!==nm&&_pnNorm(k)!==n0;}).sort(function(a,b){return a.localeCompare(b,'fr');});
+  if(!ks.length)return '';
+  var best=ks.filter(function(k){return _pnNorm(k).indexOf(n0+' ')===0||_pnNorm(k).split(' ').indexOf(n0)>=0;});
+  var sel=best.length===1?best[0]:'';
+  return '<option value="">— Transférer à… —</option>'+ks.map(function(k){return '<option value="'+escHtml(k)+'"'+(k===sel?' selected':'')+'>'+escHtml(k)+'</option>';}).join('');
+}
+// Transfère TOUT ce qui est au nom supprimé (feuilles d'heure de toutes les affaires avec la même répartition :
+// même jour, même affaire, même sous-phase ; panier / trajet…, planning réunion, absences) vers la personne choisie.
+// Même mécanisme que le renommage (_renamePersonData) : journées de l'ancien nom VIDÉES et horodatées, pas de doublon.
+function fhTransferDeletedPersonHours(i){
+  var o=(window._rcOrph||[])[i];if(!o)return;
+  var sel=document.getElementById('rc-orph-to-'+i),to=sel&&sel.value;
+  if(!to){alert('Choisissez la personne qui reçoit les heures.');return;}
+  if(_affRO()){_roDenied();return;}
+  var ph=fhPersonHours(o.nm);
+  var detail=Object.keys(ph.byAff).sort().map(function(a){return '  • '+(STORE.projects[a]?getAffLabelShort(a):a)+' : '+ph.byAff[a]+' H';}).join('\n');
+  // Jours remplis sous les deux noms : pas d'addition (même personne), la saisie la plus récente est gardée
+  var both=0;Object.keys(STORE.projects||{}).forEach(function(a){var f=(STORE.projects[a]||{}).fh||{},A=f[o.nm]||{},B=f[to]||{};
+    Object.keys(A).forEach(function(w){Object.keys(A[w]||{}).forEach(function(d){var x=A[w][d],y=(B[w]||{})[d];
+      if(Array.isArray(x)&&x.length&&Array.isArray(y)&&y.length)both++;});});});
+  if(!confirm('Transférer les heures de « '+o.nm+' » à « '+to+' » ?\n\n'+detail+'\n\nTotal : '+ph.total+' H.\nMêmes jours, mêmes affaires, mêmes sous-phases (répartition identique). Le panier / trajet / zone, le planning réunion et les absences de « '+o.nm+' » suivent aussi.'
+    +(both?'\n\n⚠ '+both+' jour(s) rempli(s) sous les deux noms : c’est la même personne, les heures NE s’additionnent PAS — la saisie la plus récente est gardée.':'')))return;
+  var before=fhPersonHours(to).total;
+  _renamePersonData([o.nm],to,{noSum:true});
+  if(typeof syncFichesToGantt==='function')syncFichesToGantt();
+  if(typeof saveNowMerged==='function')saveNowMerged();else saveNow();
+  renderRecap();
+  var after=fhPersonHours(to).total;
+  var _msg='✓ Heures de '+o.nm+' transférées à '+to+' ('+after+' H au total)';if(typeof _modsToast==='function')_modsToast(escHtml(_msg),4000);else alert(_msg);
+}
 function fhEraseDeletedPersonHours(nm){
   var ph=fhPersonHours(nm);
   if(!ph.total){renderRecap();return;}
@@ -24503,9 +24549,12 @@ function renderRecap(){
   if(window._rcOrph.length&&!_affRO()&&!_lim){ // affaire archivée : lecture seule ; rôle limité à des phases : pas ses heures
     h+='<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:var(--r2);padding:12px 14px;margin-bottom:16px">'
       +'<div style="font-size:13px;font-weight:800;color:#92400E;margin-bottom:4px">⚠️ Heures de personnes supprimées de l’annuaire, encore comptées dans cette affaire</div>'
-      +'<div style="font-size:11px;color:#92400E;margin-bottom:8px">Elles n’apparaissent plus dans la feuille d’heure. S’il s’agit d’un salarié parti, vous pouvez les garder (historique) ; sinon (test, erreur), supprimez-les.</div>'
-      +window._rcOrph.map(function(o,i){return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px dashed #FDE68A"><span style="font-size:12px;font-weight:700;color:var(--tx)">'+escHtml(o.nm)+' · '+o.h+' H</span>'
-        +'<button onclick="fhEraseDeletedPersonHours(window._rcOrph['+i+'].nm)" style="padding:5px 12px;border-radius:var(--r);border:1px solid #DC2626;background:#fff;color:#DC2626;font-size:11px;font-weight:700;font-family:inherit;cursor:pointer">🗑 Supprimer ses heures</button></div>';}).join('')
+      +'<div style="font-size:11px;color:#92400E;margin-bottom:8px">Elles n’apparaissent plus dans la feuille d’heure. S’il s’agit d’un salarié parti, vous pouvez les garder (historique) ; si la personne existe sous un autre nom (doublon), transférez-les ; sinon (test, erreur), supprimez-les.</div>'
+      +window._rcOrph.map(function(o,i){return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px dashed #FDE68A"><span style="font-size:12px;font-weight:700;color:var(--tx)">'+escHtml(o.nm)+' · '+o.h+' H</span>'
+        +'<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'
+        +(_rcTransferOpts(o.nm)?'<select id="rc-orph-to-'+i+'" style="padding:5px 8px;border-radius:var(--r);border:1px solid #FDE68A;background:#fff;font-size:11px;font-family:inherit;max-width:220px">'+_rcTransferOpts(o.nm)+'</select>'
+        +'<button onclick="fhTransferDeletedPersonHours('+i+')" style="padding:5px 12px;border-radius:var(--r);border:1px solid #2563EB;background:#fff;color:#2563EB;font-size:11px;font-weight:700;font-family:inherit;cursor:pointer">➜ Transférer ses heures</button>':'')
+        +'<button onclick="fhEraseDeletedPersonHours(window._rcOrph['+i+'].nm)" style="padding:5px 12px;border-radius:var(--r);border:1px solid #DC2626;background:#fff;color:#DC2626;font-size:11px;font-weight:700;font-family:inherit;cursor:pointer">🗑 Supprimer ses heures</button></span></div>';}).join('')
       +'</div>';
   }
   var _chPk=(D().find(function(r){return r.t==='ph'&&_isChantierPhase(r.pk);})||{}).pk;
