@@ -28549,6 +28549,10 @@ window.PunchList=(function(){
   function stOf(d,k){ var s=d['s:'+k],i=d['i:'+k]||{}; var v=(s&&s.st)||i.cst||'Open'; return /^clos/i.test(v)?'Closed':(/^n\/?a$/i.test(v)?'N/A':'Open'); }
   function ours(i){ return /ELS/i.test(i.pic||''); }
   function snf(i){ return /SNF/i.test(i.pic||''); }
+  // (01/12/2026, demande de l'utilisateur) filtre « Autom » à part : PIC qui contient « Autom » (ELS Autom, Automatisme…) ;
+  // le filtre « ELS » ne les montre plus. Seulement pour les filtres du haut de la punch list.
+  function autom(i){ return /autom/i.test(i.pic||''); }
+  function fCounts(d){ var o={els:0,autom:0}; keys(d).forEach(function(k){ var i=d['i:'+k]; if(!i||isGone(d,k)||stOf(d,k)!=='Open') return; if(autom(i)) o.autom++; else if(ours(i)) o.els++; }); return o; }
   function isLate(d,k){ var i=d['i:'+k]||{}; return stOf(d,k)==='Open'&&!!i.tgt&&i.tgt<todayIso(); }
   function photosOf(d,k){ return Object.keys(d).filter(function(x){ return x.indexOf('p:')===0&&d[x]&&d[x].k===k; }).map(function(x){ return Object.assign({id:x.slice(2)},d[x]); }).sort(function(a,b){ return String(a.at).localeCompare(String(b.at)); }); }
   function stats(d){
@@ -29235,7 +29239,8 @@ window.PunchList=(function(){
     if(S.f==='gone') return !!i.gone; if(i.gone&&S.f!=='all') return false; // (23/11/2026) retirés par le client : seulement dans « Toutes » et « Retirés »
     if(S.f==='chg'&&!(i.chg&&i.chg.at===lastUpdAt(D))) return false;
     if(S.f==='open'&&st!=='Open') return false;
-    if(S.f==='ours'&&!(st==='Open'&&ours(i))) return false;
+    if(S.f==='ours'&&!(st==='Open'&&ours(i)&&!autom(i))) return false;
+    if(S.f==='autom'&&!(st==='Open'&&autom(i))) return false;
     if(S.f==='snf'&&!(st==='Open'&&snf(i))) return false;
     if(S.f==='late'&&!isLate(D,k)) return false;
     if(S.f==='closed'&&st==='Open') return false;
@@ -29303,8 +29308,8 @@ window.PunchList=(function(){
       +'</div>';
     var chip=function(f,n,l){ return '<button type="button" class="plx-chip'+(S.f===f?' on':'')+'" onclick="PunchList._f(\'f\',\''+f+'\')">'+l+' <span style="opacity:.75">'+n+'</span></button>'; };
     h+='<div id="pl-trst" style="font-size:12px;font-weight:700;color:#4B3FC7;margin-top:6px">'+trStatusHtml()+'</div>';
-    var nchg=chgCount();
-    h+='<div class="plx-chips" style="margin-top:10px">'+(nchg||S.f==='chg'?chip('chg',nchg,'🔄 Changés (dernière version)'):'')+chip('all',st.n+st.gone,'Toutes')+chip('open',st.open,'Ouvertes')+chip('ours',st.ours,'À nous (ELS)')+chip('snf',st.snf,'Côté SNF')+chip('late',st.late,'En retard')+chip('closed',st.closed+st.na,'Fermées / N/A')+(st.gone||S.f==='gone'?chip('gone',st.gone,'➖ Retirées par le client'):'')+'</div>'
+    var nchg=chgCount(),fc=fCounts(D);
+    h+='<div class="plx-chips" style="margin-top:10px">'+(nchg||S.f==='chg'?chip('chg',nchg,'🔄 Changés (dernière version)'):'')+chip('all',st.n+st.gone,'Toutes')+chip('open',st.open,'Ouvertes')+chip('ours',fc.els,'ELS')+chip('autom',fc.autom,'Autom')+chip('snf',st.snf,'Côté SNF')+chip('late',st.late,'En retard')+chip('closed',st.closed+st.na,'Fermées / N/A')+(st.gone||S.f==='gone'?chip('gone',st.gone,'➖ Retirées par le client'):'')+'</div>'
       +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'
       +(Object.keys(discs).length>1?'<select class="dcu-in" aria-label="Discipline" onchange="PunchList._f(\'disc\',this.value)"><option value="">Toutes les disciplines</option>'+Object.keys(discs).sort().map(function(d){ return '<option value="'+esc(d)+'"'+(S.disc===d?' selected':'')+'>'+esc(trList(d))+'</option>'; }).join('')+'</select>':'')
       +'<input class="dcu-in" style="flex:1;min-width:160px" placeholder="Rechercher (n°, description, équipement…)" aria-label="Rechercher" value="'+esc(S.q)+'" oninput="PunchList._q(this.value)">'
@@ -29403,7 +29408,7 @@ window.PunchList=(function(){
   // Compteurs du haut sans redessiner les lignes (garde la saisie en cours)
   function drawHeadOnly(){
     var st=stats(D),box=S.host&&S.host.querySelector('.plx-chips'); if(!box) return;
-    var n={all:st.n+st.gone,open:st.open,ours:st.ours,snf:st.snf,late:st.late,closed:st.closed+st.na,gone:st.gone,chg:chgCount()};
+    var fc=fCounts(D),n={all:st.n+st.gone,open:st.open,ours:fc.els,autom:fc.autom,snf:st.snf,late:st.late,closed:st.closed+st.na,gone:st.gone,chg:chgCount()};
     [].slice.call(box.querySelectorAll('button')).forEach(function(b){ var f=(b.getAttribute('onclick').match(/'f','(\w+)'/)||[])[1],sp=b.querySelector('span'); if(f&&sp) sp.textContent=n[f]; });
   }
   function _txt(k,v){
@@ -29626,8 +29631,24 @@ window.PunchList=(function(){
   function _srcAns(v){ var r=_srcResolve; _srcResolve=null; closeModal(); if(r) r(v); }
   function _srcPick(){ var i=document.createElement('input'); i.type='file'; i.accept='.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange=function(){ _srcAns((i.files&&i.files[0])||null); }; i.click(); }
 
+  // (01/12/2026, demande de l'utilisateur) langue de l'export : anglais (fichier du client tel quel) ou français
+  // (description / action proposée / commentaire du client traduits, phase / discipline / statut / titres en français).
+  function askLang(){
+    return new Promise(function(res){
+      _srcResolve=res;
+      var miss=trMissing();
+      modal('<div style="font-size:16px;font-weight:900;margin-bottom:8px">Exporter en Excel</div>'
+        +'<div style="font-size:13px;color:#4A4766;line-height:1.5">Dans quelle langue ?</div>'
+        +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">'
+        +'<button class="dcu-btn2" style="padding:14px;text-align:left;line-height:1.35" onclick="PunchList._srcAns(\'en\')"><b style="font-size:14px">🇬🇧 Anglais</b><br><span style="font-size:11.5px;color:#6B6790">Le fichier du client tel quel, avec vos statuts, réponses et photos (à renvoyer au client).</span></button>'
+        +'<button class="dcu-btn2" style="padding:14px;text-align:left;line-height:1.35" onclick="PunchList._srcAns(\'fr\')"><b style="font-size:14px">🇫🇷 Français</b><br><span style="font-size:11.5px;color:#6B6790">Même fichier, textes du client traduits en français (pour imprimer).</span></button></div>'
+        +(miss?'<div style="font-size:12px;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:8px 10px;margin-top:12px">⚠ '+miss+' ligne(s) pas encore traduite(s) : en français, elles resteront en anglais. Cliquez d’abord sur « 🌐 Traduire » pour les traduire.</div>':'')
+        +'<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="dcu-btn2" onclick="PunchList._srcAns(null)">Annuler</button></div>');
+    });
+  }
   async function exportClient(){
     if(!S.cur) return;
+    var lang=await askLang(); if(!lang) return;
     if(Object.keys(S.dirty).length){ clearTimeout(S.saveT); await saveNow(); }
     var btn=$('pl-xls'),lbl=function(t){ if(btn) btn.textContent=t; };
     if(btn) btn.disabled=true; lbl('Préparation…');
@@ -29643,7 +29664,7 @@ window.PunchList=(function(){
         if(btn) btn.disabled=true; lbl('Préparation…');
         try{ setVal('_src',await srcUpload(S.cur.id,f)); scheduleSave(50); }catch(e){ console.warn('Punch list : fichier du client non gardé',e); }
       }
-      var out=await buildClientXlsx(src,D,lbl);
+      var out=await buildClientXlsx(src,D,lbl,lang);
       var url=URL.createObjectURL(out.blob),a=document.createElement('a'); a.href=url; a.download=out.fn; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function(){ URL.revokeObjectURL(url); },15000);
       if(out.warn.length) alert(out.warn.join('\n'));
@@ -29652,6 +29673,10 @@ window.PunchList=(function(){
     finally{ if(btn){ btn.disabled=false; btn.textContent='⬇ Excel'; } }
   }
 
+  // (01/12/2026) export en français : statuts, titres de colonnes, phase / discipline (dictionnaire TRDICT, sans dépendre du bouton FR / EN)
+  var ST_FR={'open':'Ouvert','closed':'Fermé','n/a':'Sans objet','na':'Sans objet','on-going':'En cours','ongoing':'En cours','on going':'En cours'};
+  var HD_FR={n:'N°',cls:'Classification',phase:'Phase',disc:'Discipline',by:'Émis par',dt:'Date d’émission',des:'Description',eq:'Équipement / repère PID',prop:'Action proposée',pic:'Responsable (PIC)',cst:'Statut',tgt:'Date cible',ccom:'Commentaires'};
+  function trDict(v){ if(!v) return v; var x=TRDICT[String(v).toLowerCase().replace(/\s+/g,' ').trim()]; return x||v; }
   function xe(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   function normT(s){ return noAcc(String(s==null?'':s)).toLowerCase().replace(/\s+/g,' ').trim(); }
   // largeur de colonne Excel (caractères, attribut width qui inclut déjà la marge) → pixels (police Calibri 11, 7 px par caractère).
@@ -29683,7 +29708,8 @@ window.PunchList=(function(){
     return n;
   }
 
-  async function buildClientXlsx(src,d,lbl){
+  async function buildClientXlsx(src,d,lbl,lang){
+    var FR=lang==='fr';
     var X=await loadXlsx(),buf=await src.arrayBuffer(),warn=[];
     var wb=X.read(buf,{type:'array',cellDates:false});
     // 1) feuille et colonnes, même règle que l'import
@@ -29820,14 +29846,26 @@ window.PunchList=(function(){
         var ref=CL(L.map.cst)+rowN,cur=cellStyle(ref),ns=stStyle[normT(s.st)];
         if(setCell(rowN,L.map.cst,s.st,ns!=null?ns:plainStyle(cur))) changed++;
       }
-      var ans=t&&String(t.txt||'').trim(),comTxt=p.f.ccom;
+      // (01/12/2026) export en FRANÇAIS : textes du client traduits (tr:), phase / discipline (dictionnaire), statut
+      var trx=FR?(d['tr:'+p.k]||{}):{};
+      if(FR){
+        var put=function(key,txt){ var c=L.map[key]; if(c==null||!txt) return; if(String(txt).trim()===String(val(p.f.r,c)).trim()) return; setCell(rowN,c,txt,cellStyle(CL(c)+rowN)); };
+        put('des',trx.des); put('prop',trx.prop);
+        if(L.map.phase!=null) put('phase',trDict(val(p.f.r,L.map.phase)));
+        if(L.map.disc!=null) put('disc',trDict(val(p.f.r,L.map.disc)));
+        if(L.map.cst!=null){ var stv=(s&&s.st)||p.f.cst,stf=ST_FR[normT(stv)]; if(stf) setCell(rowN,L.map.cst,stf,cellStyle(CL(L.map.cst)+rowN)); }
+      }
+      var ans=t&&String(t.txt||'').trim(),comTxt=(FR&&trx.ccom)?trx.ccom:p.f.ccom;
       if(L.map.ccom!=null){
         var cref=CL(L.map.ccom)+rowN,cs=cellStyle(cref);
         if(ans&&ans!==String(p.f.ccom||'').trim()){ comTxt=ans; if(setCell(rowN,L.map.ccom,ans,ph.length?topStyle(cs):cs)) changed++; }
         else if(ph.length&&comTxt){ setCell(rowN,L.map.ccom,comTxt,topStyle(cs)); }
+        else if(FR&&comTxt&&comTxt!==p.f.ccom){ setCell(rowN,L.map.ccom,comTxt,cs); }
         if(ph.length) photoJobs.push({rowN:rowN,col:L.map.ccom,ph:ph,txt:comTxt||''});
       }
     });
+    // (01/12/2026) export en français : titres des colonnes reconnues traduits (même style que le titre d'origine)
+    if(FR) Object.keys(L.map).forEach(function(key){ var c=L.map[key],fr=HD_FR[key]; if(c==null||!fr) return; setCell(L.hr+1,c,fr,cellStyle(CL(c)+(L.hr+1))); });
     // 4 bis) (23/11/2026, demande de l'utilisateur) lignes des points que NOUS avons modifiés (statut, réponse, photo) en BLEU,
     // sur toute la largeur du tableau du client. Exception : la case Statut garde sa couleur si le fichier lui en donne une
     // (vert Closed, rouge Open…). Copie de chaque style avec un remplissage bleu clair ajouté à la fin de <fills>.
@@ -29954,6 +29992,7 @@ window.PunchList=(function(){
     z.file(sheetPath,sx); z.file('xl/styles.xml',stylesX);
     var blob=await z.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     var fn=String((d._src&&d._src.name)||d._file||((d._title||'Punch list')+'.xlsx')).replace(/[\\\/:*?"<>|\r\n]+/g,'_');
+    if(FR) fn=fn.replace(/(\.[a-z]+)?$/i,function(ext){ return '_FR'+(ext||'.xlsx'); }); // export en français : nom distinct
     if(!/\.xls[xm]$/i.test(fn)) fn+='.xlsx';
     return {blob:blob,fn:fn,warn:warn,changed:changed,photos:nPh,blue:ourRows.length,unfiltered:unfiltered};
   }
@@ -31282,7 +31321,8 @@ window.Outillage=(function(){
   function people(){
     var gp=STORE.globalPersons||{},del=STORE._deletedPersons||{},out={};
     Object.keys(gp).forEach(function(n){if(!n||del[n])return;var p=gp[n]||{},ty=p.type||'';
-      if(ty==='ELS'||ty==='Interim')out[n]={n:n,t:ty==='Interim'?'int':'els',end:p.missionEnd||'',gone:false};});
+      // (01/12/2026, demande de l'utilisateur) seulement les personnes du service Chantier (ELS et intérimaires)
+      if(p.service==='els_chantier'&&(ty==='ELS'||ty==='Interim'))out[n]={n:n,t:ty==='Interim'?'int':'els',end:p.missionEnd||'',gone:false};});
     tools().forEach(function(t){if(t.state==='pret'&&t.holder&&!out[t.holder]){var p=gp[t.holder]||{};out[t.holder]={n:t.holder,t:p.type==='Interim'?'int':p.type==='ELS'?'els':'oth',end:p.missionEnd||'',gone:true};}});
     return Object.keys(out).map(function(k){return out[k];}).sort(function(a,b){var o={els:0,int:1,oth:2};return (o[a.t]-o[b.t])||natCmp(a.n,b.n);});
   }
@@ -31292,7 +31332,7 @@ window.Outillage=(function(){
   function hiddenNow(nm){try{return typeof wpIsHidden==='function'&&typeof TODAY!=='undefined'&&TODAY&&wpIsHidden(nm,TODAY.w);}catch(e){return false;}}
   // Personnes dont le matériel est à récupérer en priorité
   function riskOf(p){var h=heldBy(p.n).length;if(!h)return '';var e=endInfo(p);
-    if(p.gone)return 'Plus dans l’annuaire (ELS / intérim)';
+    if(p.gone)return 'Plus au Chantier dans l’annuaire';
     if(e&&e.d<0)return e.txt;if(e&&e.d<=7)return e.txt;
     if(p.t==='int'&&hiddenNow(p.n))return 'Masqué cette semaine dans le Planning réunion';
     return '';}
@@ -31391,7 +31431,7 @@ window.Outillage=(function(){
     var p=S.sel&&P(S.sel);if(!p)return '<div class="otl-card otl-empty">Choisissez une personne à gauche.</div>';
     var held=heldBy(p.n),e=endInfo(p),r=riskOf(p),ed=canEdit();
     var x='<div class="otl-card" style="padding:16px 18px;margin-bottom:12px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="otl-av" style="width:48px;height:48px;font-size:15px;background:'+avc(p.n)+'">'+ini(p.n)+'</span>'
-      +'<div style="min-width:0"><div style="font-size:19px;font-weight:900">'+esc(p.n)+'</div><div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap">'+tyTag(p)+(p.gone?'<span class="otl-tag otl-warn">Plus dans l’annuaire</span>':'')
+      +'<div style="min-width:0"><div style="font-size:19px;font-weight:900">'+esc(p.n)+'</div><div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap">'+tyTag(p)+(p.gone?'<span class="otl-tag otl-warn">Plus au Chantier</span>':'')
       +(p.t==='int'?'<label class="otl-mut" style="display:flex;gap:6px;align-items:center">Fin de mission <input type="date" class="otl-in" style="width:auto;padding:4px 8px" data-oc="end" value="'+esc(p.end)+'"'+(ed&&!p.gone?'':' disabled')+'></label>':'')+'</div></div>'
       +(ed?'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn otl-ac otl-big" data-oa="scan-give">📷 Scanner pour lui donner</button><button class="otl-btn otl-gn otl-big" data-oa="scan-back"'+(held.length?'':' disabled')+'>↩ Scanner les retours</button></div>':'')+'</div></div>';
     if(r&&held.length)x+='<div class="otl-alert otl-a-rd"><b>⚠ '+esc(r)+'</b> — il a encore <b>'+held.length+' outil(s)</b>. Récupérez-les'+(ed?', ou passez par « 🏁 Départ / fin de mission »':'')+'.</div>';
