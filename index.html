@@ -10780,7 +10780,10 @@ function dbBuildPlanningGrid(){
   html+='<div style="border-radius:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)"><table style="width:100%;border-collapse:separate;border-spacing:0;min-width:800px;background:var(--bg2)">';
   html+='<thead><tr style="background:linear-gradient(135deg,var(--ac),#4B3FC7)">';
   html+='<th style="position:sticky;top:0;z-index:6;padding:14px 16px;text-align:left;font-size:12px;font-weight:800;color:#fff;min-width:150px;border-top-left-radius:16px;background:linear-gradient(135deg,var(--ac),#4B3FC7)">&#128100; Personne</th>';
-  var _dayAccents=['#3B82F6','#6366F1','#8B5CF6','#EC4899','#F59E0B'];DN.forEach(function(d,di){var dd='';if(dLun){var dt=new Date(dLun.getTime()+di*86400000);dd='<br><span style="font-size:10px;opacity:.85;font-weight:600">'+dt.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+'</span>';}var _isLastDay=di===DN.length-1;html+='<th style="position:sticky;top:0;z-index:5;padding:12px 6px;text-align:center;font-size:12px;font-weight:800;color:#fff;min-width:165px;background:linear-gradient(135deg,var(--ac),#4B3FC7)'+(_isLastDay?';border-top-right-radius:16px':'')+'"><span style="display:inline-block;background:rgba(255,255,255,.22);border-radius:20px;padding:4px 14px">'+d+'</span>'+dd+'</th>';});
+  var _dayAccents=['#3B82F6','#6366F1','#8B5CF6','#EC4899','#F59E0B'];DN.forEach(function(d,di){var dd='',_fer='';if(dLun){var dt=new Date(dLun.getTime()+di*86400000);dd='<br><span style="font-size:10px;opacity:.85;font-weight:600">'+dt.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+'</span>';_fer=ferieName(dt);}
+    // (01/12/2026, demande de l'utilisateur) jour férié marqué dans l'en-tête
+    if(_fer)dd+='<br><span style="display:inline-block;margin-top:3px;background:#fff;color:#B91C1C;border-radius:10px;padding:1px 8px;font-size:10px;font-weight:900">🎌 Férié · '+escHtml(_fer)+'</span>';
+    var _isLastDay=di===DN.length-1;html+='<th style="position:sticky;top:0;z-index:5;padding:12px 6px;text-align:center;font-size:12px;font-weight:800;color:#fff;min-width:165px;background:'+(_fer?'linear-gradient(135deg,#DC2626,#B91C1C)':'linear-gradient(135deg,var(--ac),#4B3FC7)')+(_isLastDay?';border-top-right-radius:16px':'')+'"><span style="display:inline-block;background:rgba(255,255,255,.22);border-radius:20px;padding:4px 14px">'+d+'</span>'+dd+'</th>';});
   html+='</tr></thead><tbody>';
   var _hiddenSepShown=false;
   persons.forEach(function(nm,pi){
@@ -10835,8 +10838,18 @@ function dbBuildPlanningGrid(){
       if(_isFormation){html+='<td style="padding:8px 4px;text-align:center;background:linear-gradient(135deg,#EDE9FE,#DDD6FE);border-bottom:1px solid var(--bd);vertical-align:middle"><div style="font-size:20px">📚</div><div style="font-size:11px;font-weight:800;color:#6D28D9;margin-top:2px">Formation</div></td>';return;}
       if(_isAbsenceDay){html+='<td style="padding:8px 4px;text-align:center;background:linear-gradient(135deg,#F3F4F6,#E5E7EB);border-bottom:1px solid var(--bd);vertical-align:middle"><div style="font-size:20px">🚫</div><div style="font-size:11px;font-weight:800;color:#374151;margin-top:2px">Absence</div></td>';return;}
       if(_isEcole){html+='<td style="padding:8px 4px;text-align:center;background:linear-gradient(135deg,var(--ac2),var(--ac3));border-bottom:1px solid var(--bd);vertical-align:middle"><div style="font-size:20px">🏫</div><div style="font-size:11px;font-weight:800;color:var(--ac);margin-top:2px">École</div></td>';return;}
+      // (01/12/2026, demande de l'utilisateur) jour férié : rien de prévu → carte « 🎌 Férié » (comme un congé) avec
+      // « ＋ Travaillé ce jour-là » ; quelque chose de prévu → cases normales avec le bandeau « 🎌 Férié travaillé ».
+      var _ferNm=ferieName(_dayDate),_ferFilled=_ferNm&&getSavedEntries(nm,di).some(function(e){return e&&(e.aff||e.actId||(e.comment&&String(e.comment).trim()));});
+      if(!window._wpFerOpen)window._wpFerOpen={};
+      if(_ferNm&&!_ferFilled&&!window._wpFerOpen[selWk+'|'+nm+'|'+di]){
+        html+='<td style="padding:8px 4px;text-align:center;background:linear-gradient(135deg,#FEF2F2,#FECACA);border-bottom:1px solid var(--bd);vertical-align:middle"><div style="font-size:20px">🎌</div><div style="font-size:11px;font-weight:800;color:#B91C1C;margin-top:2px">Jour férié</div><div style="font-size:10px;font-weight:700;color:#B91C1C;opacity:.8">'+escHtml(_ferNm)+'</div>'
+          +'<span data-nm="'+nmEsc+'" data-di="'+di+'" onclick="window._wpFerOpen[\''+selWk+'|\'+this.dataset.nm+\'|'+di+'\']=1;dbBuildPlanningGrid()" style="display:inline-block;margin-top:6px;font-size:10px;color:#B91C1C;cursor:pointer;font-weight:700;padding:2px 10px;border-radius:20px;border:1.5px dashed #FCA5A5;background:#fff">＋ Travaillé ce jour-là</span></td>';
+        return;
+      }
       var rows=getCellRows(nm,di);var totalRows=rows.length;
       html+='<td style="padding:6px;border-bottom:1px solid var(--bd);vertical-align:top;background:var(--bg2)">';
+      if(_ferNm)html+='<div style="margin-bottom:5px;text-align:center;font-size:10px;font-weight:800;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:2px 6px">🎌 Férié travaillé ('+escHtml(_ferNm)+')</div>';
       rows.forEach(function(entry,ei){
         var sAff=entry.aff||'',sAct=entry.actId||'',sComment=entry.comment||'';
         var _entryColor=sAff?affColor(sAff):null;
@@ -11029,6 +11042,13 @@ function dbDownloadWeek(dlMode){
       var dDateDl=weekDayToDate(selWk,di);
       var dKeyDl=dDateDl?(dDateDl.getFullYear()+'-'+String(dDateDl.getMonth()+1).padStart(2,'0')+'-'+String(dDateDl.getDate()).padStart(2,'0')):null;
       var _statusDl=_personDayStatus(nm,dKeyDl,selWk);
+      // (01/12/2026) jour férié : rien de prévu (hors tâches GANTT automatiques) → carte « 🎌 Férié » ; sinon bandeau
+      var _ferDl=dDateDl?ferieName(dDateDl):'';
+      if(!_statusDl&&_ferDl&&!dayEntries.some(function(e){return !e.isGantt;})){
+        _statusDl={icon:'🎌',label:'Férié — '+_ferDl,color:'#B91C1C',bg:'#FEF2F2'};
+      } else if(!_statusDl&&_ferDl){
+        cardsHtml='<div style="text-align:center;font-size:9px;font-weight:800;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:6px;padding:2px 4px;margin-bottom:5px">🎌 Férié travaillé</div>';
+      }
       if(_statusDl){
         cardsHtml='<div class="card" style="background:'+_statusDl.bg+';border-left-color:'+_statusDl.color+';text-align:center">'
           +'<div style="font-size:16px">'+_statusDl.icon+'</div>'
@@ -11087,8 +11107,8 @@ function dbDownloadWeek(dlMode){
     +'<div class="meta">Edite le '+dateEd+' · Planning Petrole</div>'
     +'<table><thead><tr><th>&#128100; Personne</th>'
     +DN.slice(0,5).map(function(dn,di){
-      var dtHdr=new Date(dStart.getTime()+di*86400000).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'});
-      return '<th>'+dn+'<span class="sub">'+dtHdr+'</span></th>';
+      var _dH=new Date(dStart.getTime()+di*86400000),dtHdr=_dH.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}),_fH=ferieName(_dH);
+      return '<th'+(_fH?' style="background:linear-gradient(135deg,#B91C1C,#DC2626)"':'')+'>'+dn+'<span class="sub">'+dtHdr+(_fH?' · 🎌 Férié ('+esc(_fH)+')':'')+'</span></th>';
     }).join('')
     +'</tr></thead><tbody>'+rows+'</tbody></table>'
     +'</body></html>';
@@ -11308,8 +11328,28 @@ function _personDayStatus(nm,dateISO,wk){
 // Maintenant : gp.hiddenWeeks = {semaine: true|false}. Une semaine sans réglage reprend la dernière semaine
 // réglée AVANT elle (une personne masquée le reste les semaines suivantes tant qu'on ne la démasque pas),
 // sinon l'ancienne case hiddenEquipe (rien n'est converti). Synchro : dans la fiche de la personne (_mergeGlobalPersons).
+// (01/12/2026, 2e demande de l'utilisateur : « beaucoup de personnes rajoutées après ne sont pas masquées avant »)
+// Personne de l'annuaire SANS semaine d'arrivée (ajoutée avant la règle `since`) : on la déduit UNE fois = 1re semaine
+// où elle a quelque chose (case du Planning réunion, heures dans une feuille d'heure, panier / trajet / zone…), au plus
+// tard la semaine en cours (rien du tout = ajoutée récemment). Gardée dans la fiche (`since` + `sinceAuto`).
+function _gpAutoSince(nm,g){
+  var cur=(typeof TODAY!=='undefined'&&TODAY&&TODAY.w)||0;if(!cur)return null;
+  if(!window._gpSnapReady)return null; // pas avant la fusion avec le serveur : sinon, données incomplètes → tout le monde masqué à tort
+  var first=cur,pre=nm+'::',ok=function(w){w=+w;if(isFinite(w)&&w<first)first=w;};
+  var filled=function(v){v=Array.isArray(v)?v:(v?[v]:[]);return v.some(function(e){return e&&(e.aff||e.actId||(e.comment&&String(e.comment).trim()));});};
+  Object.keys(STORE.weekPlan||{}).forEach(function(w){var wk=STORE.weekPlan[w]||{};
+    if(Object.keys(wk).some(function(k){return k.indexOf(pre)===0&&filled(wk[k]);}))ok(w);});
+  Object.keys(STORE.fhMeta||{}).forEach(function(w){var m=(STORE.fhMeta[w]||{})[nm];if(!m)return;
+    if(Object.keys(m).some(function(d){var x=m[d]||{};return x.panier||x.gd||(+x.trajetH>0)||(x.zone&&String(x.zone).trim())||(x.vehicule&&String(x.vehicule).trim())||(x.lieu&&String(x.lieu).trim());}))ok(w);});
+  Object.keys(STORE.projects||{}).forEach(function(a){var f=((STORE.projects[a]||{}).fh||{})[nm];if(!f)return;
+    Object.keys(f).forEach(function(w){var W=f[w]||{};
+      if(Object.keys(W).some(function(d){return Array.isArray(W[d])&&W[d].some(function(l){return l&&((+l.hours||0)>0||l.affId||l.actId||l.cmt);});}))ok(w);});});
+  g.since=first;g.sinceAuto=1;
+  return first;
+}
 function wpIsHidden(nm,w){
   var g=STORE.globalPersons&&STORE.globalPersons[nm];if(!g)return false;
+  if(g.since==null)_gpAutoSince(nm,g);
   var hw=g.hiddenWeeks;
   if(hw&&w!=null&&hw[w]!=null)return !!hw[w]; // réglage de cette semaine (case « masquer ») : toujours prioritaire
   // (01/12/2026) personne ajoutée en semaine `since` : masquée les semaines d'avant, sauf si elle y a des cases
