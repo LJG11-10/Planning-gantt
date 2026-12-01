@@ -6295,7 +6295,10 @@ function saveGlobalPerson(origNm, newNm, type, habsArr, service, email){
     // copie locale GP_KEY) faisait revenir l'ancienne fiche → la personne apparaissait en double.
     STORE._deletedPersons[k]=Date.now();
   });
-  if(!gp[newNm])gp[newNm]={};
+  // (01/12/2026, demande de l'utilisateur) personne NOUVELLE (ou remise après suppression) : présente dans le Planning
+  // réunion / les feuilles d'heure seulement à partir de la semaine en cours ; masquée avant (wpIsHidden, `since`),
+  // sauf les semaines où elle a déjà des cases dans le Planning réunion.
+  if(!gp[newNm])gp[newNm]={since:(typeof TODAY!=='undefined'&&TODAY&&TODAY.w)||undefined};
   gp[newNm].name=newNm;
   gp[newNm].type=type||'';
   gp[newNm].habilitations=habsArr||[];
@@ -11308,8 +11311,16 @@ function _personDayStatus(nm,dateISO,wk){
 function wpIsHidden(nm,w){
   var g=STORE.globalPersons&&STORE.globalPersons[nm];if(!g)return false;
   var hw=g.hiddenWeeks;
+  if(hw&&w!=null&&hw[w]!=null)return !!hw[w]; // réglage de cette semaine (case « masquer ») : toujours prioritaire
+  // (01/12/2026) personne ajoutée en semaine `since` : masquée les semaines d'avant, sauf si elle y a des cases
+  // dans le Planning réunion (elle y était vraiment : on ne touche pas).
+  if(g.since&&w!=null&&+w<+g.since){
+    var wk=(STORE.weekPlan||{})[w]||{},pre=nm+'::';
+    var has=Object.keys(wk).some(function(k){if(k.indexOf(pre)!==0)return false;var v=wk[k];v=Array.isArray(v)?v:(v?[v]:[]);
+      return v.some(function(e){return e&&(e.aff||e.actId||(e.comment&&String(e.comment).trim()));});});
+    return !has;
+  }
   if(hw&&w!=null){
-    if(hw[w]!=null)return !!hw[w];
     var best=null;Object.keys(hw).forEach(function(k){var n=+k;if(n<w&&(best===null||n>best))best=n;});
     if(best!==null)return !!hw[best];
   }
