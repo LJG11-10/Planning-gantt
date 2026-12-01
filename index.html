@@ -28551,7 +28551,9 @@ window.PunchList=(function(){
   function snf(i){ return /SNF/i.test(i.pic||''); }
   // (01/12/2026, demande de l'utilisateur) filtre « Autom » à part : PIC qui contient « Autom » (ELS Autom, Automatisme…) ;
   // le filtre « ELS » ne les montre plus. Seulement pour les filtres du haut de la punch list.
-  function autom(i){ return /autom/i.test(i.pic||''); }
+  // (01/12/2026, 2e passe) l'automatisme est noté « ELSA » dans le PIC des fichiers du client
+  // (01/12/2026, 3e passe) + discipline Automatisme / Automation (sauf si le point est pour SNF) : plus dans « ELS »
+  function autom(i){ return /\bELSA\b|autom/i.test(i.pic||'')||(/autom/i.test(i.disc||'')&&!snf(i)); }
   function fCounts(d){ var o={els:0,autom:0}; keys(d).forEach(function(k){ var i=d['i:'+k]; if(!i||isGone(d,k)||stOf(d,k)!=='Open') return; if(autom(i)) o.autom++; else if(ours(i)) o.els++; }); return o; }
   function isLate(d,k){ var i=d['i:'+k]||{}; return stOf(d,k)==='Open'&&!!i.tgt&&i.tgt<todayIso(); }
   function photosOf(d,k){ return Object.keys(d).filter(function(x){ return x.indexOf('p:')===0&&d[x]&&d[x].k===k; }).map(function(x){ return Object.assign({id:x.slice(2)},d[x]); }).sort(function(a,b){ return String(a.at).localeCompare(String(b.at)); }); }
@@ -29309,7 +29311,7 @@ window.PunchList=(function(){
     var chip=function(f,n,l){ return '<button type="button" class="plx-chip'+(S.f===f?' on':'')+'" onclick="PunchList._f(\'f\',\''+f+'\')">'+l+' <span style="opacity:.75">'+n+'</span></button>'; };
     h+='<div id="pl-trst" style="font-size:12px;font-weight:700;color:#4B3FC7;margin-top:6px">'+trStatusHtml()+'</div>';
     var nchg=chgCount(),fc=fCounts(D);
-    h+='<div class="plx-chips" style="margin-top:10px">'+(nchg||S.f==='chg'?chip('chg',nchg,'🔄 Changés (dernière version)'):'')+chip('all',st.n+st.gone,'Toutes')+chip('open',st.open,'Ouvertes')+chip('ours',fc.els,'ELS')+chip('autom',fc.autom,'Autom')+chip('snf',st.snf,'Côté SNF')+chip('late',st.late,'En retard')+chip('closed',st.closed+st.na,'Fermées / N/A')+(st.gone||S.f==='gone'?chip('gone',st.gone,'➖ Retirées par le client'):'')+'</div>'
+    h+='<div class="plx-chips" style="margin-top:10px">'+(nchg||S.f==='chg'?chip('chg',nchg,'🔄 Changés (dernière version)'):'')+chip('all',st.n+st.gone,'Toutes')+chip('open',st.open,'Ouvertes')+chip('ours',fc.els,'ELS')+chip('autom',fc.autom,'ELSA')+chip('snf',st.snf,'Côté SNF')+chip('late',st.late,'En retard')+chip('closed',st.closed+st.na,'Fermées / N/A')+(st.gone||S.f==='gone'?chip('gone',st.gone,'➖ Retirées par le client'):'')+'</div>'
       +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'
       +(Object.keys(discs).length>1?'<select class="dcu-in" aria-label="Discipline" onchange="PunchList._f(\'disc\',this.value)"><option value="">Toutes les disciplines</option>'+Object.keys(discs).sort().map(function(d){ return '<option value="'+esc(d)+'"'+(S.disc===d?' selected':'')+'>'+esc(trList(d))+'</option>'; }).join('')+'</select>':'')
       +'<input class="dcu-in" style="flex:1;min-width:160px" placeholder="Rechercher (n°, description, équipement…)" aria-label="Rechercher" value="'+esc(S.q)+'" oninput="PunchList._q(this.value)">'
@@ -29637,11 +29639,16 @@ window.PunchList=(function(){
     return new Promise(function(res){
       _srcResolve=res;
       var miss=trMissing();
-      modal('<div style="font-size:16px;font-weight:900;margin-bottom:8px">Exporter en Excel</div>'
-        +'<div style="font-size:13px;color:#4A4766;line-height:1.5">Dans quelle langue ?</div>'
-        +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">'
-        +'<button class="dcu-btn2" style="padding:14px;text-align:left;line-height:1.35" onclick="PunchList._srcAns(\'en\')"><b style="font-size:14px">🇬🇧 Anglais</b><br><span style="font-size:11.5px;color:#6B6790">Le fichier du client tel quel, avec vos statuts, réponses et photos (à renvoyer au client).</span></button>'
-        +'<button class="dcu-btn2" style="padding:14px;text-align:left;line-height:1.35" onclick="PunchList._srcAns(\'fr\')"><b style="font-size:14px">🇫🇷 Français</b><br><span style="font-size:11.5px;color:#6B6790">Même fichier, textes du client traduits en français (pour imprimer).</span></button></div>'
+      // (01/12/2026) boutons à part (pas dcu-btn2, qui ne passe pas à la ligne et débordait de la fenêtre) ; pas de
+      // drapeaux emoji (Windows les affiche « GB » / « FR ») : pastille de langue dessinée.
+      var opt=function(v,code,col,bg,t,sub){ return '<button type="button" onclick="PunchList._srcAns(\''+v+'\')" style="display:flex;gap:12px;align-items:flex-start;width:100%;min-width:0;box-sizing:border-box;padding:14px;border:1.5px solid #E4E1F0;border-radius:12px;background:#fff;cursor:pointer;text-align:left;font-family:inherit;white-space:normal;transition:border-color .15s,background .15s" onmouseover="this.style.borderColor=\'#6457F4\';this.style.background=\'#F7F6FE\'" onmouseout="this.style.borderColor=\'#E4E1F0\';this.style.background=\'#fff\'">'
+        +'<span style="flex-shrink:0;width:36px;height:36px;border-radius:10px;background:'+bg+';color:'+col+';display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;letter-spacing:.5px">'+code+'</span>'
+        +'<span style="min-width:0"><span style="display:block;font-size:14.5px;font-weight:800;color:#1C1A33">'+t+'</span><span style="display:block;font-size:12px;color:#6B6790;line-height:1.4;margin-top:3px">'+sub+'</span></span></button>'; };
+      modal('<div style="font-size:17px;font-weight:900;margin-bottom:4px">Exporter en Excel</div>'
+        +'<div style="font-size:13px;color:#6B6790">Dans quelle langue ?</div>'
+        +'<div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">'
+        +opt('en','EN','#1D4ED8','#DBEAFE','Anglais','Le fichier du client tel quel, avec vos statuts, réponses et photos — à renvoyer au client.')
+        +opt('fr','FR','#B91C1C','#FEE2E2','Français','Le même fichier avec les textes du client traduits en français — pour imprimer.')+'</div>'
         +(miss?'<div style="font-size:12px;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:8px 10px;margin-top:12px">⚠ '+miss+' ligne(s) pas encore traduite(s) : en français, elles resteront en anglais. Cliquez d’abord sur « 🌐 Traduire » pour les traduire.</div>':'')
         +'<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="dcu-btn2" onclick="PunchList._srcAns(null)">Annuler</button></div>');
     });
