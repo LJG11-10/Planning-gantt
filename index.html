@@ -29265,7 +29265,7 @@ window.PunchList=(function(){
       // (16/11/2026) texte traduit en français si le bouton FR est choisi (anglais d'origine au survol)
       +'<div class="plx-des"'+(frOn()&&trTxt(k,'des')!==i.des?' title="'+esc(i.des)+'"':'')+'>'+esc(trTxt(k,'des'))+'</div>'
       +kv('ÉQUIPEMENT',i.eq)+kv('ACTION PROPOSÉE',trTxt(k,'prop'))+kv('COMMENTAIRE CLIENT',trTxt(k,'ccom'))
-      +'<div class="plx-kv" style="font-size:11.5px;color:#9A96B3">'+[i.by?'émis par '+esc(i.by):'',i.dt?'le '+esc(fr(i.dt)):'',i.cst&&i.cst!==st?'statut client : '+esc(i.cst):''].filter(Boolean).join(' · ')+'</div>';
+      +'<div class="plx-kv" style="font-size:11.5px;color:#9A96B3">'+[i.by?'émis par '+esc(i.by):'',i.dt?'le '+esc(fr(i.dt)):''].filter(Boolean).join(' · ')+'</div>';
     h+='<div class="plx-ans">';
     if(ed){
       h+='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="plx-seg" role="group" aria-label="Statut">'
@@ -29351,7 +29351,7 @@ window.PunchList=(function(){
     return '<tr id="plx-'+esc(k)+'" class="r-'+stc+(late?' late':'')+(i.gone?' r-gone':'')+'">'
       +'<td class="n">'+(i.n?esc(i.n):'—')+'</td>'
       +'<td>'+(ed?'<select class="plx-sts s-'+stc+'" aria-label="Statut du point '+esc(i.n)+'" onchange="PunchList._st(\''+js(k)+'\',this.value)">'+['Open','Closed','N/A'].map(function(x){ return '<option'+(x===st?' selected':'')+'>'+x+'</option>'; }).join('')+'</select>':stPill(st))
-        +(i.cst&&stOf({['i:'+k]:i},k)!==st?'<div class="sm">client : '+esc(i.cst)+'</div>':'')+'</td>'
+        +'</td>' /* (02/12/2026, demande de l'utilisateur) plus de « client : Open » sous le statut */
       +'<td'+ttl('des')+'>'+chgHtml(k)+'<div class="des">'+esc(trTxt(k,'des'))+'</div>'+(i.eq?'<div class="sm">🔧 '+esc(i.eq)+'</div>':'')+'</td>'
       +'<td'+ttl('prop')+'>'+esc(trTxt(k,'prop'))+'</td>'
       +'<td>'+esc(trList(i.disc))+(i.phase?'<div class="sm">'+esc(trList(i.phase))+'</div>':'')+'</td>'
