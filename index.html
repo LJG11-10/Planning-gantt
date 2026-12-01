@@ -592,7 +592,7 @@
   // outil par outil (modifié des deux côtés → le plus récent, _modAt) ; un mouvement (historique) n'est jamais effacé.
   function _mergeOutil(b,l,r){
     b=b||{};l=l||{};r=r||{};var out={};
-    ['tools','moves'].forEach(function(f){var B=b[f]||{},L=l[f]||{},R=r[f]||{},O={},ks={};
+    ['tools','moves','kits'].forEach(function(f){var B=b[f]||{},L=l[f]||{},R=r[f]||{},O={},ks={};
       [B,L,R].forEach(function(o){Object.keys(o).forEach(function(k){ks[k]=1;});});
       Object.keys(ks).forEach(function(k){var lc=!_eqJ(L[k],B[k]),rc=!_eqJ(R[k],B[k]),v;
         if(lc&&rc&&L[k]&&R[k])v=((L[k]._modAt||0)>=(R[k]._modAt||0))?L[k]:R[k];
@@ -29138,7 +29138,9 @@ window.PunchList=(function(){
     var i=D['i:'+k]||{},c=i.chg,la=lastUpdAt(D);
     if(i.gone) return '<span class="plx-chg gone" title="Absent de la version du client importée le '+esc(fr(i.gone))+'. Vos réponses et photos sont gardées.">➖ Retiré par le client</span>';
     if(!c||!la||c.at!==la) return '';
-    var lb={nw:'🆕 Nouveau',reop:'🔁 Rouvert par le client',clo:'✅ Fermé par le client',st:'⇄ Statut changé par le client',mod:'✏️ Modifié par le client',back:'↩ Revenu dans le fichier'}[c.kind]; if(!lb) return '';
+    // (02/12/2026, demande de l'utilisateur) plus d'étiquette « Rouvert par le client » sur les lignes après une mise à jour
+    // (le point reste dans le filtre « 🔄 Changés » et dans le bilan de la mise à jour)
+    var lb={nw:'🆕 Nouveau',clo:'✅ Fermé par le client',st:'⇄ Statut changé par le client',mod:'✏️ Modifié par le client',back:'↩ Revenu dans le fichier'}[c.kind]; if(!lb) return '';
     var fl=(c.f||[]).map(updLbl),tip=(c.f||[]).map(function(f){ var o=(c.old||{})[f],n=i[f]; if(f==='tgt'||f==='dt'){ o=fr(o); n=fr(n); } return updLbl(f)+' : « '+(o||'vide')+' » → « '+(n||'vide')+' »'; });
     if(c.st) tip.unshift('Statut : '+c.st.from+' → '+c.st.to);
     return '<span class="plx-chg '+c.kind+'" title="'+esc((c.rev?'Version '+c.rev+' du client':'Dernière version du client')+(tip.length?'\n'+tip.join('\n'):''))+'">'+lb+(c.kind==='mod'&&fl.length?' : '+esc(fl.join(', ').toLowerCase()):'')+'</span>';
@@ -31278,13 +31280,17 @@ body.gs-on #gw tr.ra td.al:hover,body.gs-on #gw .gc-row:hover td.s0{background:#
    Données : STORE.outillage = {tools:{n°:outil}, moves:{id:mouvement}} (data.json,
    fusion _mergeOutil dans _applyRemote). Signatures : bucket « planning »,
    outillage_sig/<id>.png. Droit « outillage » (admin = tout).
+   KITS (02/12/2026, demande de l'utilisateur) : un kit a un n° FIXE (700) et ses outils 701, 702… ;
+   seule la personne qui l'a change. QR du kit « PETRO-KIT:<n°> ». Donner / contrôler / reprendre
+   un kit = scan + SIGNATURE obligatoire. STORE.outillage.kits = {n°:{id,name,state,holder,since,aff,lastCheck}}.
    ════════════════════════════════════════════════════════════════════════ */
 window.Outillage=(function(){
   'use strict';
   var S={host:null,tab:'pers',sel:null,q:'',pf:'all',tq:'',tf:'all',lyr:null};
   var SC={mode:'',list:[],stream:null,t:0,last:'',lastAt:0,det:null,aff:''};
   var SIG={has:false};
-  var PFX='PETRO-OUT:';
+  var PFX='PETRO-OUT:',KPFX='PETRO-KIT:';
+  var KC={id:'',mode:'',pres:{},stream:null};
   var JSQR='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
   var QRGEN='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
   var XLSXJS='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
@@ -31302,8 +31308,13 @@ window.Outillage=(function(){
     return loadJs._p[url];}
 
   /* ── Données ── */
-  function D(){if(!STORE.outillage||typeof STORE.outillage!=='object')STORE.outillage={};var o=STORE.outillage;if(!o.tools)o.tools={};if(!o.moves)o.moves={};return o;}
-  function peek(){var o=(typeof STORE!=='undefined'&&STORE&&STORE.outillage)||{};return {tools:o.tools||{},moves:o.moves||{}};}
+  function D(){if(!STORE.outillage||typeof STORE.outillage!=='object')STORE.outillage={};var o=STORE.outillage;if(!o.tools)o.tools={};if(!o.moves)o.moves={};if(!o.kits)o.kits={};return o;}
+  function peek(){var o=(typeof STORE!=='undefined'&&STORE&&STORE.outillage)||{};return {tools:o.tools||{},moves:o.moves||{},kits:o.kits||{}};}
+  function kits(){var k=peek().kits;return Object.keys(k).map(function(x){return k[x];}).filter(function(x){return x&&!x.deleted;}).sort(function(a,b){return natCmp(a.id,b.id);});}
+  function K(id){var k=peek().kits[id];return k&&!k.deleted?k:null;}
+  function kitTools(kid){return tools().filter(function(t){return t.kit===kid;}).sort(function(a,b){return natCmp(a.id,b.id);});}
+  function kitsOf(nm){return kits().filter(function(k){return k.state==='pret'&&k.holder===nm;});}
+  function kitLbl(k){return 'Kit '+k.id+(k.name?' — '+k.name:'');}
   function tools(){var t=peek().tools;return Object.keys(t).map(function(k){return t[k];}).filter(function(x){return x&&!x.deleted;});}
   function T(id){var t=peek().tools[id];return t&&!t.deleted?t:null;}
   function moves(){var m=peek().moves;return Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return (a.at||'')<(b.at||'')?-1:1;});}
@@ -31321,7 +31332,9 @@ window.Outillage=(function(){
   function avc(n){return typeof personAvatarColor==='function'?personAvatarColor(n):'#6457F4';}
   function affs(){return Object.keys(STORE.projects||{}).filter(function(k){return !STORE.projects[k].closed;}).sort();}
   function affLbl(k){return k?(typeof getAffLabelShort==='function'?getAffLabelShort(k):k):'';}
-  function nextId(){var mx=0;Object.keys(peek().tools).forEach(function(k){var m=/^OUT-(\d+)$/.exec(k);if(m)mx=Math.max(mx,+m[1]);});return 'OUT-'+String(mx+1).padStart(3,'0');}
+  function nextId(kid){
+    if(kid&&/^\d+$/.test(kid)){var mx=+kid;Object.keys(peek().tools).forEach(function(k){var t=peek().tools[k];if(t&&t.kit===kid&&/^\d+$/.test(k))mx=Math.max(mx,+k);});return String(mx+1);} // kit 700 → 701, 702…
+    var mx=0;Object.keys(peek().tools).forEach(function(k){var m=/^OUT-(\d+)$/.exec(k);if(m)mx=Math.max(mx,+m[1]);});return 'OUT-'+String(mx+1).padStart(3,'0');}
   function normId(s){return String(s||'').trim().toUpperCase().replace(/\s+/g,'');}
 
   /* ── Personnes : ELS + intérimaires de l'annuaire (+ toute personne qui a encore un outil) ── */
@@ -31330,7 +31343,7 @@ window.Outillage=(function(){
     Object.keys(gp).forEach(function(n){if(!n||del[n])return;var p=gp[n]||{},ty=p.type||'';
       // (01/12/2026, demande de l'utilisateur) seulement les personnes du service Chantier (ELS et intérimaires)
       if(p.service==='els_chantier'&&(ty==='ELS'||ty==='Interim'))out[n]={n:n,t:ty==='Interim'?'int':'els',end:p.missionEnd||'',gone:false};});
-    tools().forEach(function(t){if(t.state==='pret'&&t.holder&&!out[t.holder]){var p=gp[t.holder]||{};out[t.holder]={n:t.holder,t:p.type==='Interim'?'int':p.type==='ELS'?'els':'oth',end:p.missionEnd||'',gone:true};}});
+    tools().concat(kits()).forEach(function(t){if(t.state==='pret'&&t.holder&&!out[t.holder]){var p=gp[t.holder]||{};out[t.holder]={n:t.holder,t:p.type==='Interim'?'int':p.type==='ELS'?'els':'oth',end:p.missionEnd||'',gone:true};}});
     return Object.keys(out).map(function(k){return out[k];}).sort(function(a,b){var o={els:0,int:1,oth:2};return (o[a.t]-o[b.t])||natCmp(a.n,b.n);});
   }
   function P(nm){return people().filter(function(p){return p.n===nm;})[0]||null;}
@@ -31338,7 +31351,7 @@ window.Outillage=(function(){
     return {d:d,txt:d<0?'Mission terminée depuis '+(-d)+' j':d===0?'Fin de mission aujourd’hui':'Fin de mission dans '+d+' j ('+fd(p.end)+')'};}
   function hiddenNow(nm){try{return typeof wpIsHidden==='function'&&typeof TODAY!=='undefined'&&TODAY&&wpIsHidden(nm,TODAY.w);}catch(e){return false;}}
   // Personnes dont le matériel est à récupérer en priorité
-  function riskOf(p){var h=heldBy(p.n).length;if(!h)return '';var e=endInfo(p);
+  function riskOf(p){var h=heldBy(p.n).length+kitsOf(p.n).length;if(!h)return '';var e=endInfo(p);
     if(p.gone)return 'Plus au Chantier dans l’annuaire';
     if(e&&e.d<0)return e.txt;if(e&&e.d<=7)return e.txt;
     if(p.t==='int'&&hiddenNow(p.n))return 'Masqué cette semaine dans le Planning réunion';
@@ -31365,6 +31378,7 @@ window.Outillage=(function(){
     '.otl-cnt{margin-left:auto;font-weight:800;font-size:12px;background:var(--obg);border-radius:10px;padding:2px 9px;color:var(--ot2)}.otl-cnt.w{background:var(--ord2);color:var(--ord)}',
     '.otl-btn{border:none;border-radius:10px;padding:9px 14px;font-weight:800;font-size:13px;white-space:nowrap}.otl-ac{background:var(--oa);color:#fff}.otl-gn{background:var(--ogn);color:#fff}.otl-rd{background:#fff;color:var(--ord);border:1.5px solid #FCA5A5}.otl-rdf{background:var(--ord);color:#fff}.otl-gh{background:#fff;border:1px solid var(--ob);color:var(--ot2)}.otl-btn:disabled{opacity:.45;cursor:not-allowed}',
     '.otl-big{padding:13px 18px;font-size:14.5px;border-radius:12px}.otl-sm{padding:6px 10px;font-size:12px}',
+    '#otl-ov table{width:100%;border-collapse:collapse}#otl-ov th{font-size:10.5px;letter-spacing:.4px;color:#8A87A6;text-align:left;padding:8px 10px;border-bottom:1px solid #E7E5F2;font-weight:800;text-transform:uppercase;white-space:nowrap}#otl-ov td{padding:8px 10px;border-bottom:1px solid #E7E5F2;vertical-align:middle}#otl-ov tr:last-child td{border-bottom:none}#otl-ov .otl-num{font-weight:800;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;white-space:nowrap}',
     '.otl table{width:100%;border-collapse:collapse}.otl th{font-size:10.5px;letter-spacing:.4px;color:var(--ot3);text-align:left;padding:9px 10px;border-bottom:1px solid var(--ob);font-weight:800;text-transform:uppercase;white-space:nowrap}.otl td{padding:9px 10px;border-bottom:1px solid var(--ob);vertical-align:middle}',
     '.otl-num{font-weight:800;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;white-space:nowrap}.otl-mut{color:var(--ot3);font-size:12px}',
     '.otl-st{font-size:11px;font-weight:800;padding:3px 9px;border-radius:10px;white-space:nowrap}.otl-s-stock{background:var(--ogn2);color:#15803D}.otl-s-pret{background:var(--oa2);color:var(--oa)}.otl-s-perdu{background:var(--ord2);color:var(--ord)}.otl-s-hs{background:#F1F5F9;color:#64748B}',
@@ -31384,7 +31398,14 @@ window.Outillage=(function(){
     '.otl-f{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:800;color:#8A87A6}.otl-f input,.otl-f select{border:1px solid #E7E5F2;border-radius:8px;padding:9px 10px;font:inherit;font-size:13px;font-weight:500;color:#1C1A33;background:#fff}',
     '.otl-g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}',
     '.otl-bar{height:10px;border-radius:5px;background:#DC2626}',
-    '.otl-hist{display:flex;gap:10px;padding:7px 0;border-top:1px solid #E7E5F2;font-size:12.5px;align-items:baseline;flex-wrap:wrap}'
+    '.otl-hist{display:flex;gap:10px;padding:7px 0;border-top:1px solid #E7E5F2;font-size:12.5px;align-items:baseline;flex-wrap:wrap}',
+    '.otl-kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}',
+    '.otl-kcard{padding:14px 16px;cursor:pointer;transition:border-color .15s,box-shadow .15s}.otl-kcard:hover{border-color:var(--oa);box-shadow:0 4px 14px rgba(100,87,244,.12)}',
+    '.otl-kico{width:44px;height:44px;border-radius:12px;background:var(--oa2);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}',
+    '.otl-kit{border-left:4px solid var(--oa)}',
+    '.otl-chk{display:flex;gap:10px;align-items:center;border:1px solid #E7E5F2;border-radius:12px;padding:9px 12px;margin-bottom:6px;background:#fff}.otl-chk.ok{background:#F0FDF4;border-color:#BBF7D0}.otl-chk.ko{background:#FEF2F2;border-color:#FECACA}',
+    '.otl-chk.fl{animation:otlfl .6s}',
+    '.otl-chk .st{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}'
   ].join('\n');document.head.appendChild(s);}
 
   /* ── Rendu ── */
@@ -31402,15 +31423,17 @@ window.Outillage=(function(){
     var x='<div class="otl"><div class="otl-hd"><div><h2>🧰 Outillage</h2><div class="sub">Qui a quel outil, en temps réel — ELS et intérimaires</div></div>'
       +'<span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn" style="background:#1C1A33;color:#fff" data-oa="scan-info">📷 Scanner un outil</button></span></div>'
       +kpis()
-      +'<div class="otl-tabs">'+[['pers','👷 Par personne'],['tools','🧰 Outils'],['suivi','⚠ À récupérer & pertes']].map(function(t){return '<button class="otl-tab'+(S.tab===t[0]?' on':'')+'" data-oa="tab" data-k="'+t[0]+'">'+t[1]+(t[0]==='suivi'&&rec?'<span class="n">'+rec+'</span>':'')+'</button>';}).join('')+'</div>'
-      +(S.tab==='pers'?viewPers():S.tab==='tools'?viewTools():viewSuivi())+'</div>';
+      +'<div class="otl-tabs">'+[['pers','👷 Par personne'],['kits','🧰 Kits'],['tools','🔧 Outils'],['suivi','⚠ À récupérer & pertes']].map(function(t){return '<button class="otl-tab'+(S.tab===t[0]?' on':'')+'" data-oa="tab" data-k="'+t[0]+'">'+t[1]+(t[0]==='suivi'&&rec?'<span class="n">'+rec+'</span>':'')+'</button>';}).join('')+'</div>'
+      +(S.tab==='pers'?viewPers():S.tab==='kits'?viewKits():S.tab==='tools'?viewTools():viewSuivi())+'</div>';
     var sc=h.scrollTop;h.innerHTML=x;h.scrollTop=sc;
     if(S.tab==='pers'){var on=h.querySelector('.otl-prow.on');if(on&&S._scrollSel){S._scrollSel=false;on.scrollIntoView({block:'nearest'});}}
   }
   function kpis(){
     var ts=tools(),out=ts.filter(function(t){return t.state==='pret';}).length,stock=ts.filter(function(t){return t.state==='stock';}).length;
     var yr=new Date().getFullYear(),lost=lostOfYear(yr).length,rec=toRecover().length;
-    return '<div class="otl-kpis"><div class="otl-kpi"><b>'+ts.filter(function(t){return t.state!=='perdu';}).length+'</b><span>OUTILS AU PARC</span></div>'
+    var ks=kits(),kout=ks.filter(function(k){return k.state==='pret';}).length;
+    return '<div class="otl-kpis"><div class="otl-kpi"><b>'+kout+' <small style="font-size:14px;color:var(--ot3)">/ '+ks.length+'</small></b><span>KITS DONNÉS</span></div>'
+      +'<div class="otl-kpi"><b>'+ts.filter(function(t){return t.state!=='perdu';}).length+'</b><span>OUTILS AU PARC</span></div>'
       +'<div class="otl-kpi"><b style="color:var(--oa)">'+out+'</b><span>CHEZ DES PERSONNES</span></div>'
       +'<div class="otl-kpi"><b style="color:var(--ogn)">'+stock+'</b><span>EN STOCK</span></div>'
       +'<div class="otl-kpi"><b style="color:'+(rec?'var(--ord)':'var(--ogn)')+'">'+rec+'</b><span>PERSONNES À RÉCUPÉRER</span></div>'
@@ -31422,13 +31445,14 @@ window.Outillage=(function(){
   /* 👷 Par personne */
   function viewPers(){
     var all=people(),q=S.q.trim().toLowerCase();
-    var ps=all.filter(function(p){if(q&&p.n.toLowerCase().indexOf(q)<0)return false;if(S.pf==='els')return p.t==='els';if(S.pf==='int')return p.t==='int';if(S.pf==='with')return heldBy(p.n).length>0;return true;});
+    var ps=all.filter(function(p){if(q&&p.n.toLowerCase().indexOf(q)<0)return false;if(S.pf==='els')return p.t==='els';if(S.pf==='int')return p.t==='int';if(S.pf==='with')return heldBy(p.n).length>0||kitsOf(p.n).length>0;return true;});
     var x='<div class="otl-split"><div class="otl-card"><div style="padding:12px 12px 8px"><input class="otl-in" id="otl-q" data-oi="q" placeholder="🔍 Rechercher une personne" value="'+esc(S.q)+'">'
       +'<div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap">'+[['all','Tous'],['els','ELS'],['int','Intérim'],['with','Avec outils']].map(function(f){return '<button class="otl-tab'+(S.pf===f[0]?' on':'')+'" style="padding:4px 10px;font-size:12px" data-oa="pf" data-k="'+f[0]+'">'+f[1]+'</button>';}).join('')+'</div></div><div class="otl-plist">';
     var grp=null;
     ps.forEach(function(p){var g=p.t==='els'?'ELS':p.t==='int'?'INTÉRIMAIRES':'AUTRES (ont encore du matériel)';if(g!==grp){grp=g;x+='<div class="otl-grp">'+g+'</div>';}
-      var n=heldBy(p.n).length,r=riskOf(p);
+      var n=heldBy(p.n).length,r=riskOf(p),pk=kitsOf(p.n);
       x+='<div class="otl-prow'+(S.sel===p.n?' on':'')+'" data-oa="psel" data-n="'+esc(p.n)+'"><span class="otl-av" style="background:'+avc(p.n)+'">'+ini(p.n)+'</span><div style="min-width:0;flex:1"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(p.n)+'</div>'
+        +(pk.length?'<div style="font-size:10.5px;color:var(--oa);font-weight:800">🧰 '+pk.map(function(k){return 'Kit '+esc(k.id);}).join(', ')+'</div>':'')
         +(r?'<div style="font-size:10.5px;color:var(--ord);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⚠ '+esc(r)+'</div>':'')+'</div><span class="otl-cnt'+(r?' w':'')+'">'+n+'</span></div>';});
     if(!ps.length)x+='<div class="otl-empty">Personne</div>';
     x+='</div></div><div>'+persFiche()+'</div></div>';
@@ -31436,17 +31460,24 @@ window.Outillage=(function(){
   }
   function persFiche(){
     var p=S.sel&&P(S.sel);if(!p)return '<div class="otl-card otl-empty">Choisissez une personne à gauche.</div>';
-    var held=heldBy(p.n),e=endInfo(p),r=riskOf(p),ed=canEdit();
+    var pk=kitsOf(p.n),inKit=function(t){var k=t.kit&&K(t.kit);return !!(k&&k.state==='pret'&&k.holder===p.n);};
+    var allHeld=heldBy(p.n),held=allHeld.filter(function(t){return !inKit(t);}),e=endInfo(p),r=riskOf(p),ed=canEdit();
     var x='<div class="otl-card" style="padding:16px 18px;margin-bottom:12px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="otl-av" style="width:48px;height:48px;font-size:15px;background:'+avc(p.n)+'">'+ini(p.n)+'</span>'
       +'<div style="min-width:0"><div style="font-size:19px;font-weight:900">'+esc(p.n)+'</div><div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap">'+tyTag(p)+(p.gone?'<span class="otl-tag otl-warn">Plus au Chantier</span>':'')
       +(p.t==='int'?'<label class="otl-mut" style="display:flex;gap:6px;align-items:center">Fin de mission <input type="date" class="otl-in" style="width:auto;padding:4px 8px" data-oc="end" value="'+esc(p.end)+'"'+(ed&&!p.gone?'':' disabled')+'></label>':'')+'</div></div>'
-      +(ed?'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn otl-ac otl-big" data-oa="scan-give">📷 Scanner pour lui donner</button><button class="otl-btn otl-gn otl-big" data-oa="scan-back"'+(held.length?'':' disabled')+'>↩ Scanner les retours</button></div>':'')+'</div></div>';
-    if(r&&held.length)x+='<div class="otl-alert otl-a-rd"><b>⚠ '+esc(r)+'</b> — il a encore <b>'+held.length+' outil(s)</b>. Récupérez-les'+(ed?', ou passez par « 🏁 Départ / fin de mission »':'')+'.</div>';
-    x+='<div class="otl-card"><div style="display:flex;align-items:center;gap:10px;padding:12px 14px;flex-wrap:wrap"><b style="font-size:14px">En sa possession ('+held.length+')</b>'
-      +'<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="otl-btn otl-gh" data-oa="bon"'+(held.length?'':' disabled')+'>📄 Bon de prêt</button>'+(ed&&held.length?'<button class="otl-btn otl-rd" data-oa="depart">🏁 Départ / fin de mission</button>':'')+'</span></div>';
-    if(!held.length)x+='<div class="otl-empty">Aucun outil en sa possession ✓</div>';
+      +(ed?'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn otl-ac otl-big" data-oa="scan-give">📷 Scanner pour lui donner</button><button class="otl-btn otl-gn otl-big" data-oa="scan-back"'+(allHeld.length||pk.length?'':' disabled')+'>↩ Scanner les retours</button></div>':'')+'</div></div>';
+    if(r&&(allHeld.length||pk.length))x+='<div class="otl-alert otl-a-rd"><b>⚠ '+esc(r)+'</b> — il a encore '+(pk.length?'<b>'+pk.length+' kit(s)</b>'+(held.length?' et ':''):'')+(held.length?'<b>'+held.length+' outil(s)</b>':'')+'. Récupérez-les'+(ed?' (« ↩ Reprendre le kit » / « 🏁 Départ / fin de mission »)':'')+'.</div>';
+    // (02/12/2026) ses kits : n° fixe, seule la personne change ; contrôle / reprise = scan + signature
+    pk.forEach(function(k){var kt=kitTools(k.id),abs=kt.filter(function(t){return !(t.state==='pret'&&t.holder===p.n);}),lc=k.lastCheck;
+      x+='<div class="otl-card otl-kit" style="margin-bottom:12px"><div style="display:flex;align-items:center;gap:12px;padding:14px 16px;flex-wrap:wrap"><div class="otl-kico">🧰</div>'
+        +'<div style="min-width:0;flex:1"><div style="font-size:16px;font-weight:900">'+esc(kitLbl(k))+'</div><div class="otl-mut">'+kt.length+' outil(s) · depuis le '+fd(k.since)+(k.aff?' · '+esc(affLbl(k.aff)):'')+(lc?' · dernier contrôle le '+fd(lc.at)+(lc.missing&&lc.missing.length?' <b style="color:var(--ord)">('+lc.missing.length+' manquant(s))</b>':' ✓'):'')+'</div>'
+        +(abs.length?'<div style="font-size:12px;color:var(--ord);font-weight:700;margin-top:2px">⚠ Pas à son nom : '+abs.map(function(t){return esc(t.id)+(t.state==='perdu'?' (perdu)':t.state==='pret'?' (chez '+esc(t.holder)+')':' (en stock)');}).join(', ')+'</div>':'')+'</div>'
+        +'<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="otl-btn otl-gh" data-oa="kit" data-id="'+esc(k.id)+'">Détail</button>'+(ed?'<button class="otl-btn otl-gh" data-oa="kitchk" data-k="ctl" data-id="'+esc(k.id)+'">🔍 Contrôler</button><button class="otl-btn otl-gn" data-oa="kitchk" data-k="ret" data-id="'+esc(k.id)+'">↩ Reprendre le kit</button>':'')+'</span></div></div>';});
+    x+='<div class="otl-card"><div style="display:flex;align-items:center;gap:10px;padding:12px 14px;flex-wrap:wrap"><b style="font-size:14px">'+(pk.length?'Outils hors kit':'En sa possession')+' ('+held.length+')</b>'
+      +'<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="otl-btn otl-gh" data-oa="bon"'+(allHeld.length?'':' disabled')+'>📄 Bon de prêt</button>'+(ed&&held.length?'<button class="otl-btn otl-rd" data-oa="depart">🏁 Départ / fin de mission</button>':'')+'</span></div>';
+    if(!held.length)x+='<div class="otl-empty">'+(pk.length?'Aucun outil hors kit ✓':'Aucun outil en sa possession ✓')+'</div>';
     else{x+='<div style="overflow:auto"><table><tr><th></th><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>Depuis</th><th>Affaire</th><th></th></tr>';
-      held.forEach(function(t){var dd=days(t.since);x+='<tr><td style="width:40px;font-size:20px">'+(t.ico||'📦')+'</td><td class="otl-num">'+esc(t.id)+'</td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref)+'</td><td>'+(t.qty||1)+'</td><td style="white-space:nowrap">'+fd(t.since)+'<div class="otl-mut"'+(dd>60?' style="color:var(--oor);font-weight:800"':'')+'>'+dd+' j</div></td><td class="otl-mut">'+esc(affLbl(t.aff))+'</td>'
+      held.forEach(function(t){var dd=days(t.since);x+='<tr><td style="width:40px;font-size:20px">'+(t.ico||'📦')+'</td><td class="otl-num">'+esc(t.id)+'</td><td style="font-weight:700">'+esc(t.des)+(t.kit?' <span class="otl-tag otl-oth">du kit '+esc(t.kit)+'</span>':'')+'</td><td class="otl-mut">'+esc(t.ref)+'</td><td>'+(t.qty||1)+'</td><td style="white-space:nowrap">'+fd(t.since)+'<div class="otl-mut"'+(dd>60?' style="color:var(--oor);font-weight:800"':'')+'>'+dd+' j</div></td><td class="otl-mut">'+esc(affLbl(t.aff))+'</td>'
         +'<td style="white-space:nowrap;text-align:right">'+(ed?'<button class="otl-btn otl-gh otl-sm" data-oa="ret" data-id="'+esc(t.id)+'">↩ Rendu</button> <button class="otl-btn otl-rd otl-sm" data-oa="lost" data-id="'+esc(t.id)+'">Perdu</button>':'')+'</td></tr>';});
       x+='</table></div>';}
     x+='</div>';
@@ -31454,20 +31485,36 @@ window.Outillage=(function(){
     if(hist.length)x+='<div class="otl-card" style="margin-top:12px;padding:12px 14px"><b>Historique</b><div style="margin-top:6px">'+hist.map(histRow).join('')+'</div></div>';
     return x;
   }
-  function histRow(m){var t=peek().tools[m.tool]||{des:''};var lb={give:'🟣 Reçu',ret:'🟢 Rendu',lost:'🔴 Perdu',found:'🔵 Retrouvé',xfer:'🟠 Transféré'}[m.type]||m.type;
-    return '<div class="otl-hist"><span class="otl-mut" style="width:82px">'+fd(m.at)+'</span><span style="font-weight:700">'+lb+'</span><span class="otl-num">'+esc(m.tool)+'</span><span>'+esc(t.des)+'</span>'+(m.aff?'<span class="otl-mut">'+esc(affLbl(m.aff))+'</span>':'')+(m.why?'<span class="otl-mut">'+esc(m.why)+'</span>':'')+(m.sig||m.sigData?'<span class="otl-mut">✍ signé</span>':'')+(m.by?'<span class="otl-mut">par '+esc(m.by)+'</span>':'')+'</div>';}
+  var MV={give:'🟣 Reçu',ret:'🟢 Rendu',lost:'🔴 Perdu',found:'🔵 Retrouvé',xfer:'🟠 Transféré',kitgive:'🧰 Kit reçu',kitret:'🧰 Kit repris',kitctl:'🔍 Kit contrôlé'};
+  function histRow(m){var t=peek().tools[m.tool]||{des:''};var lb=MV[m.type]||m.type,isK=/^kit/.test(m.type);
+    return '<div class="otl-hist"><span class="otl-mut" style="width:82px">'+fd(m.at)+'</span><span style="font-weight:700">'+lb+'</span><span class="otl-num">'+esc(isK?('Kit '+m.kit):m.tool)+'</span><span>'+(isK?(m.missing&&m.missing.length?'<b style="color:var(--ord)">manquants : '+esc(m.missing.join(', '))+'</b>':(m.type==='kitgive'?'':'complet ✓')):esc(t.des))+'</span>'+(m.aff?'<span class="otl-mut">'+esc(affLbl(m.aff))+'</span>':'')+(m.why?'<span class="otl-mut">'+esc(m.why)+'</span>':'')+(m.sig||m.sigData?'<span class="otl-mut">✍ signé</span>':'')+(m.by?'<span class="otl-mut">par '+esc(m.by)+'</span>':'')+'</div>';}
 
-  /* 🧰 Outils */
+  /* 🧰 Kits (02/12/2026) */
+  function viewKits(){
+    var ed=canEdit(),ks=kits();
+    var x='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><div class="otl-mut" style="flex:1;min-width:220px">Un kit garde toujours son n° (700) et ses outils (701, 702…). Seule la personne qui l’a change. Le QR du kit se colle sur la caisse.</div>'
+      +'<button class="otl-btn otl-gh" data-oa="kitlabels"'+(ks.length?'':' disabled')+'>🖨 QR des kits ('+ks.length+')</button>'+(ed?'<button class="otl-btn otl-ac" data-oa="kitnew">＋ Nouveau kit</button>':'')+'</div>';
+    if(!ks.length)return x+'<div class="otl-card otl-empty" style="padding:50px">Aucun kit pour l’instant.'+(ed?'<br>Créez-en un (« ＋ Nouveau kit », ex. 700), puis ajoutez-y ses outils (701, 702…) ou importez-les par Excel avec une colonne « Kit ».':'')+'</div>';
+    x+='<div class="otl-kgrid">';
+    ks.forEach(function(k){var kt=kitTools(k.id),lost=kt.filter(function(t){return t.state==='perdu';}).length,lc=k.lastCheck;
+      var away=k.state==='pret'?kt.filter(function(t){return !(t.state==='pret'&&t.holder===k.holder)&&t.state!=='perdu';}).length:kt.filter(function(t){return t.state==='pret';}).length;
+      x+='<div class="otl-card otl-kcard" data-oa="kit" data-id="'+esc(k.id)+'"><div style="display:flex;gap:12px;align-items:center"><div class="otl-kico">🧰</div><div style="min-width:0;flex:1"><div style="font-size:20px;font-weight:900;font-family:ui-monospace,Consolas,monospace">'+esc(k.id)+'</div><div class="otl-mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(k.name||'Kit')+'</div></div><span class="otl-cnt">'+kt.length+' outils</span></div>'
+        +'<div style="margin-top:10px">'+(k.state==='pret'?'<span class="otl-st otl-s-pret">Chez '+esc(k.holder)+'</span> <span class="otl-mut">depuis le '+fd(k.since)+'</span>':'<span class="otl-st otl-s-stock">En stock</span>')+'</div>'
+        +'<div class="otl-mut" style="margin-top:6px">'+(lc?'Contrôlé le '+fd(lc.at)+(lc.missing&&lc.missing.length?' · <b style="color:var(--ord)">'+lc.missing.length+' manquant(s)</b>':' · complet ✓'):'Jamais contrôlé')+(lost?' · <b style="color:var(--ord)">'+lost+' perdu(s)</b>':'')+(away?' · <b style="color:var(--oor)">'+away+' hors du kit</b>':'')+'</div></div>';});
+    return x+'</div>';
+  }
+
+  /* 🔧 Outils */
   function viewTools(){
     var q=S.tq.trim().toLowerCase(),ed=canEdit();
-    var ls=tools().filter(function(t){return (S.tf==='all'||t.state===S.tf)&&(!q||(t.id+' '+t.des+' '+t.ref+' '+(t.holder||'')).toLowerCase().indexOf(q)>=0);}).sort(function(a,b){return natCmp(a.id,b.id);});
+    var ls=tools().filter(function(t){return (S.tf==='all'||t.state===S.tf)&&(!q||(t.id+' '+t.des+' '+t.ref+' '+(t.holder||'')+' '+(t.kit?'kit '+t.kit:'')).toLowerCase().indexOf(q)>=0);}).sort(function(a,b){return natCmp(a.id,b.id);});
     var x='<div class="otl-card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 14px"><input class="otl-in" id="otl-tq" data-oi="tq" style="max-width:300px" placeholder="🔍 N°, désignation, référence, personne" value="'+esc(S.tq)+'">'
       +[['all','Tous'],['stock','En stock'],['pret','Prêtés'],['perdu','Perdus'],['hs','Hors service']].map(function(f){return '<button class="otl-tab'+(S.tf===f[0]?' on':'')+'" style="padding:5px 11px;font-size:12px" data-oa="tf" data-k="'+f[0]+'">'+f[1]+'</button>';}).join('')
       +'<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+(ed?'<button class="otl-btn otl-gh" data-oa="import">⬆ Importer (Excel)</button>':'')+'<button class="otl-btn otl-gh" data-oa="labels"'+(ls.length?'':' disabled')+'>🖨 Étiquettes QR ('+ls.filter(function(t){return t.state!=='perdu';}).length+')</button>'+(ed?'<button class="otl-btn otl-ac" data-oa="add">＋ Ajouter un outil</button>':'')+'</span></div>';
     if(!tools().length)return x+'<div class="otl-empty" style="padding:50px">Aucun outil pour l’instant.<br>'+(ed?'Ajoutez-les un par un (« ＋ Ajouter un outil ») ou importez votre liste Excel (colonnes N°, Désignation, Référence, Quantité).':'')+'</div></div>';
-    x+='<div style="overflow:auto"><table><tr><th></th><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>État</th><th>Depuis</th><th></th></tr>';
-    ls.forEach(function(t){x+='<tr><td style="width:40px;font-size:20px">'+(t.ico||'📦')+'</td><td class="otl-num">'+esc(t.id)+'</td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref)+'</td><td>'+(t.qty||1)+'</td><td>'+stTag(t)+'</td><td class="otl-mut">'+(t.state==='pret'?fd(t.since):t.state==='perdu'?fd(t.lostAt):'')+'</td><td style="text-align:right"><button class="otl-btn otl-gh otl-sm" data-oa="tool" data-id="'+esc(t.id)+'">Détail</button></td></tr>';});
-    if(!ls.length)x+='<tr><td colspan="8" class="otl-empty">Aucun outil ne correspond.</td></tr>';
+    x+='<div style="overflow:auto"><table><tr><th></th><th>N°</th><th>Kit</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>État</th><th>Depuis</th><th></th></tr>';
+    ls.forEach(function(t){x+='<tr><td style="width:40px;font-size:20px">'+(t.ico||'📦')+'</td><td class="otl-num">'+esc(t.id)+'</td><td class="otl-num" style="color:var(--oa)">'+esc(t.kit||'')+'</td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref)+'</td><td>'+(t.qty||1)+'</td><td>'+stTag(t)+'</td><td class="otl-mut">'+(t.state==='pret'?fd(t.since):t.state==='perdu'?fd(t.lostAt):'')+'</td><td style="text-align:right"><button class="otl-btn otl-gh otl-sm" data-oa="tool" data-id="'+esc(t.id)+'">Détail</button></td></tr>';});
+    if(!ls.length)x+='<tr><td colspan="9" class="otl-empty">Aucun outil ne correspond.</td></tr>';
     return x+'</table></div></div>';
   }
 
@@ -31524,6 +31571,10 @@ window.Outillage=(function(){
       case 'label1':printLabels([id]);break;
       case 'import':importAsk();break;
       case 'give1':closeModal(true);giveFromCard(id);break;
+      case 'kit':kitCard(id);break;
+      case 'kitnew':kitNew();break;
+      case 'kitchk':kitCheck(id,k);break;
+      case 'kitlabels':printLabels([],kits().map(function(x){return x.id;}));break;
     }
   }
   function setEnd(v){if(!canEdit())return;var gp=STORE.globalPersons&&STORE.globalPersons[S.sel];if(!gp)return;gp.missionEnd=v||'';gp._modAt=Date.now();
@@ -31533,7 +31584,7 @@ window.Outillage=(function(){
   function ovEl(){var o=$('otl-ov');if(!o){css();o=document.createElement('div');o.id='otl-ov';document.body.appendChild(o);
       o.addEventListener('click',function(e){if(e.target===o){closeModal();return;}onModalClick(e);});o.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal();});}return o;}
   function modal(html,small){var o=ovEl();o.innerHTML='<div class="otl-m'+(small?' sm':'')+'">'+html+'</div>';o.classList.add('on');}
-  function closeModal(silent){stopCam();var o=$('otl-ov');if(o){o.classList.remove('on');o.innerHTML='';}if(!silent&&S.host)draw();}
+  function closeModal(silent){stopCam();KC.id='';var o=$('otl-ov');if(o){o.classList.remove('on');o.innerHTML='';}if(!silent&&S.host)draw();}
   document.addEventListener('keydown',function(e){if(e.key==='Escape'){var o=$('otl-ov');if(o&&o.classList.contains('on'))closeModal();}});
   function onModalClick(e){
     var b=e.target.closest('[data-om]');if(!b||b.disabled)return;var a=b.getAttribute('data-om'),id=b.getAttribute('data-id'),i=+b.getAttribute('data-i');
@@ -31558,21 +31609,33 @@ window.Outillage=(function(){
       case 'label1':printLabels([id]);break;
       case 'edit':editTool(id);break;
       case 'impok':doImport();break;
+      case 'kitok':doKitNew(id);break;
+      case 'kitedit':kitNew(id);break;
+      case 'kitdel':kitDel(id);break;
+      case 'kitadd':editTool(null,id);break;
+      case 'kitlbl':printLabels(kitTools(id).filter(function(t){return t.state!=='perdu';}).map(function(t){return t.id;}),[id]);break;
+      case 'kitgive':if(!S.sel){alert('Choisissez d’abord la personne dans « Par personne ».');break;}closeModal(true);openScan('give',[],[id]);break;
+      case 'kitchk':kitCheck(id,b.getAttribute('data-k'));break;
+      case 'kpres':kcToggle(id);break;
+      case 'kchkok':doKitCheck();break;
+      case 'kit':kitCard(id);break;
+      case 'tool1':toolCard(id);break;
     }
   }
 
   /* ── Scanner ── */
-  function openScan(mode,pre){
+  function openScan(mode,pre,preKits){
     if(mode!=='info'&&!canEdit())return;
     var p=S.sel&&P(S.sel);if(mode!=='info'&&!p){alert('Choisissez d’abord une personne.');return;}
     SC.mode=mode;SC.list=[];SC.last='';SC.aff=(STORE.current&&STORE.projects[STORE.current]&&!STORE.projects[STORE.current].closed)?STORE.current:'';
     var title=mode==='give'?'📷 Donner à '+esc(p.n):mode==='back'?'↩ Retours de '+esc(p.n):'📷 Scanner un outil';
-    var sub=mode==='give'?'Passez les QR codes des outils devant la caméra, l’un après l’autre (bip à chaque outil). La personne signe à la fin.':mode==='back'?'Scannez chaque outil rendu. Ce qui n’est pas scanné reste à son nom.':'Scannez un outil pour savoir où il est.';
+    var sub=mode==='give'?'Scannez le QR d’un KIT (tout le kit d’un coup) ou des outils un par un (bip à chaque scan). La personne signe à la fin.':mode==='back'?'Scannez chaque outil rendu (ou le QR d’un kit pour le reprendre en entier). Ce qui n’est pas scanné reste à son nom.':'Scannez un outil ou un kit pour savoir où il est.';
     modal('<div class="otl-mh"><h3>'+title+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:12px">'+sub+'</div>'
       +'<div class="otl-scan"><div><div class="otl-cam" id="otl-cam">Ouverture de la caméra…</div>'
       +'<div style="display:flex;gap:6px;margin-top:10px"><input id="otl-man" class="otl-in" placeholder="ou tapez le n° (ex. OUT-004)" autocomplete="off"><button class="otl-btn otl-gh" data-om="man">OK</button></div></div>'
       +'<div id="otl-scl"></div></div></div>');
     var mi=$('otl-man');if(mi)mi.addEventListener('keydown',function(e){if(e.key==='Enter'){onCode(mi.value);mi.value='';}});
+    (preKits||[]).forEach(function(id){SC.last='';onCode(KPFX+id,true);});
     (pre||[]).forEach(function(id){SC.last='';onCode(PFX+id,true);});
     drawList();startCam();
   }
@@ -31597,12 +31660,27 @@ window.Outillage=(function(){
   function beep(ok){try{var A=window.AudioContext||window.webkitAudioContext;if(A){beep.a=beep.a||new A();var o=beep.a.createOscillator(),g=beep.a.createGain();o.frequency.value=ok?1250:280;g.gain.value=.08;o.connect(g);g.connect(beep.a.destination);o.start();o.stop(beep.a.currentTime+.12);}}catch(e){}try{if(navigator.vibrate)navigator.vibrate(ok?60:[70,50,70]);}catch(e){}}
   function onCode(raw,silent){
     raw=String(raw||'').trim();if(!raw)return;
-    var id=raw.indexOf(PFX)===0?raw.slice(PFX.length):raw;id=normId(id);
-    var now=Date.now();if(id===SC.last&&now-SC.lastAt<2500)return;SC.last=id;SC.lastAt=now; // même QR resté devant la caméra
+    if(KC.id){onKitCode(raw);return;} // contrôle / reprise d'un kit en cours
+    var isKit=raw.indexOf(KPFX)===0;
+    var id=isKit?raw.slice(KPFX.length):raw.indexOf(PFX)===0?raw.slice(PFX.length):raw;id=normId(id);
+    var now=Date.now();if((isKit?'K':'')+id===SC.last&&now-SC.lastAt<2500)return;SC.last=(isKit?'K':'')+id;SC.lastAt=now; // même QR resté devant la caméra
+    // un n° tapé à la main qui n'est pas un outil mais un kit (ex. « 700 ») = le kit
+    if(!isKit&&!T(id)&&K(id))isKit=true;
+    if(isKit){
+      var k=K(id);if(!k){if(!silent)beep(false);scanMsg('Kit inconnu : '+id,true);return;}
+      if(SC.mode==='info'){beep(true);stopCam();kitCard(id);return;}
+      if(SC.mode==='back'){beep(true);stopCam();kitCheck(id,'ret');return;}
+      if(SC.list.some(function(x){return x.kit===id;})){scanMsg('Kit '+id+' déjà dans la liste');return;}
+      var kw='',kok=true;
+      if(k.state==='pret'&&k.holder===S.sel){kw='Déjà à son nom';kok=false;}
+      else if(k.state==='pret')kw='⚠ Actuellement chez <b>'+esc(k.holder)+'</b> depuis le '+fd(k.since)+' → sera TRANSFÉRÉ (pensez plutôt à le reprendre avec un contrôle)';
+      if(!kitTools(id).length){kw='Kit vide : ajoutez-y d’abord ses outils';kok=false;}
+      if(!silent)beep(kok);SC.list.unshift({kit:id,w:kw,ok:kok});drawList(true);return;
+    }
     var t=T(id);
     if(!t){if(!silent)beep(false);scanMsg('QR inconnu : '+id+(raw.indexOf(PFX)===0?'':' (ce n’est pas une étiquette Pétrosphère)'),true);return;}
     if(SC.mode==='info'){beep(true);stopCam();toolCard(id);return;}
-    if(SC.list.some(function(x){return x.id===id;})){scanMsg(id+' est déjà dans la liste');return;}
+    if(SC.list.some(function(x){return x.id===id||(x.kit&&x.kit===t.kit);})){scanMsg(id+' est déjà dans la liste'+(t.kit?' (kit '+t.kit+')':''));return;}
     var w='',ok=true,p=S.sel;
     if(SC.mode==='give'){
       if(t.state==='pret'&&t.holder===p){w='Déjà à son nom';ok=false;}
@@ -31617,13 +31695,17 @@ window.Outillage=(function(){
   }
   function scanMsg(m,bad){var el=$('otl-smsg');if(el){el.textContent=m;el.style.color=bad?'#DC2626':'#4B4868';clearTimeout(scanMsg.t);scanMsg.t=setTimeout(function(){if(el)el.textContent='';},3000);}}
   function drawList(fl){
-    var el=$('otl-scl');if(!el)return;var n=SC.list.filter(function(x){return x.ok;}).length,p=S.sel;
-    var x='<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="font-size:14px">'+(SC.mode==='give'?'Outils à lui donner':'Outils rendus')+' ('+n+')</b>';
+    var el=$('otl-scl');if(!el)return;var okl=SC.list.filter(function(x){return x.ok;}),p=S.sel;
+    var n=okl.reduce(function(s,x){return s+(x.kit?kitTools(x.kit).filter(function(t){return t.state!=='perdu';}).length:1);},0),nk=okl.filter(function(x){return x.kit;}).length;
+    var x='<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="font-size:14px">'+(SC.mode==='give'?'À lui donner':'Outils rendus')+' ('+(nk?nk+' kit(s) · ':'')+n+' outil(s))</b>';
     if(SC.mode==='give')x+='<label class="otl-mut" style="margin-left:auto;display:flex;gap:6px;align-items:center">Affaire <select id="otl-aff" class="otl-in" style="width:auto;padding:5px 8px"><option value="">— Dépôt / sans affaire —</option>'+affs().map(function(k){return '<option value="'+esc(k)+'"'+(k===SC.aff?' selected':'')+'>'+esc(affLbl(k))+'</option>';}).join('')+'</select></label>';
     x+='</div><div id="otl-smsg" style="font-size:12px;font-weight:700;min-height:16px;margin-bottom:4px"></div>';
     if(!SC.list.length)x+='<div style="border:2px dashed #E7E5F2;border-radius:12px;padding:30px;text-align:center;color:#8A87A6">Aucun outil scanné pour l’instant</div>';
-    SC.list.forEach(function(it,i){var t=T(it.id);if(!t)return;x+='<div class="otl-tc'+(fl&&i===0?' fl':'')+'" style="'+(it.ok?'':'opacity:.55')+'"><div class="otl-ico">'+(t.ico||'📦')+'</div><div style="flex:1;min-width:0"><div style="font-weight:800">'+esc(t.des)+'</div><div class="otl-mut"><span class="otl-num">'+esc(t.id)+'</span> · réf. '+esc(t.ref||'—')+' · qté '+(t.qty||1)+'</div>'+(it.w?'<div style="font-size:11.5px;margin-top:3px">'+it.w+'</div>':'')+'</div><button class="otl-x" style="width:28px;height:28px;font-size:12px" data-om="rm" data-i="'+i+'">✕</button></div>';});
-    if(n){
+    SC.list.forEach(function(it,i){
+      if(it.kit){var k=K(it.kit);if(!k)return;var kt=kitTools(k.id),kl=kt.filter(function(t){return t.state==='perdu';}).length;
+        x+='<div class="otl-tc'+(fl&&i===0?' fl':'')+'" style="border-color:var(--oa);background:var(--oa2);'+(it.ok?'':'opacity:.55')+'"><div class="otl-ico" style="background:#fff">🧰</div><div style="flex:1;min-width:0"><div style="font-weight:900">'+esc(kitLbl(k))+'</div><div class="otl-mut">'+(kt.length-kl)+' outil(s) : '+esc(kt.filter(function(t){return t.state!=='perdu';}).map(function(t){return t.id;}).join(', '))+(kl?' · '+kl+' perdu(s) non donné(s)':'')+'</div>'+(it.w?'<div style="font-size:11.5px;margin-top:3px">'+it.w+'</div>':'')+'</div><button class="otl-x" style="width:28px;height:28px;font-size:12px" data-om="rm" data-i="'+i+'">✕</button></div>';return;}
+      var t=T(it.id);if(!t)return;x+='<div class="otl-tc'+(fl&&i===0?' fl':'')+'" style="'+(it.ok?'':'opacity:.55')+'"><div class="otl-ico">'+(t.ico||'📦')+'</div><div style="flex:1;min-width:0"><div style="font-weight:800">'+esc(t.des)+'</div><div class="otl-mut"><span class="otl-num">'+esc(t.id)+'</span> · réf. '+esc(t.ref||'—')+' · qté '+(t.qty||1)+'</div>'+(it.w?'<div style="font-size:11.5px;margin-top:3px">'+it.w+'</div>':'')+'</div><button class="otl-x" style="width:28px;height:28px;font-size:12px" data-om="rm" data-i="'+i+'">✕</button></div>';});
+    if(okl.length){
       if(SC.mode==='give')x+='<div style="margin-top:12px"><div class="otl-mut" style="margin-bottom:6px"><b style="color:#1C1A33">Signature de '+esc(p)+'</b> — « Je reconnais avoir reçu ce matériel et m’engage à le restituer. »</div><canvas class="otl-sig" id="otl-sig"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="otl-btn otl-gh" data-om="sigclr">Effacer</button><button class="otl-btn otl-ac otl-big" style="flex:1" data-om="give">✓ Affilier '+n+' outil(s) à '+esc(p)+'</button></div></div>';
       else x+='<button class="otl-btn otl-gn otl-big" style="width:100%;margin-top:12px" data-om="back">✓ Enregistrer '+n+' retour(s)</button>';
     }
@@ -31631,7 +31713,7 @@ window.Outillage=(function(){
     el.innerHTML=x;
     if(keepAff!=null&&$('otl-aff'))$('otl-aff').value=keepAff;
     if($('otl-aff'))$('otl-aff').addEventListener('change',function(e){SC.aff=e.target.value;});
-    if(n&&SC.mode==='give')sigInit();
+    if(okl.length&&SC.mode==='give')sigInit();
   }
   function sigInit(){var c=$('otl-sig');if(!c)return;var r=c.getBoundingClientRect();c.width=Math.max(10,r.width*2);c.height=Math.max(10,r.height*2);var x=c.getContext('2d');x.scale(2,2);x.lineWidth=2.4;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#1C1A33';SIG.has=false;var dn=false;
     function pt(e){var b=c.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
@@ -31648,13 +31730,20 @@ window.Outillage=(function(){
     if(!SIG.has){alert('La personne doit signer pour confirmer qu’elle a reçu le matériel.');return;}
     var p=S.sel,aff=$('otl-aff')?$('otl-aff').value:SC.aff,grp=uid('g'),items=SC.list.filter(function(x){return x.ok;}),cv=sigPack(),n=0;
     var small=null;try{small=cv?cv.toDataURL('image/jpeg',.6):null;}catch(e){}
-    var ids=[];
-    items.forEach(function(it){var t=T(it.id);if(!t)return;
+    var ids=[],nk=0;
+    var giveTool=function(t,kid){
       if(t.state==='perdu')addMove({type:'found',tool:t.id,person:t.holder||''});
       else if(t.state==='pret'&&t.holder!==p)addMove({type:'xfer',tool:t.id,person:t.holder,why:'Transféré à '+p});
       t.state='pret';t.holder=p;t.since=nowIso();t.aff=aff||'';delete t.lostAt;touch(t);
-      var m=addMove({type:'give',tool:t.id,person:p,aff:aff||'',grp:grp});ids.push(m.id);n++;});
-    save();stopCam();closeModal(true);draw();toast('✓ '+n+' outil(s) affilié(s) à '+p+' — signé');
+      var m=addMove({type:'give',tool:t.id,person:p,aff:aff||'',grp:grp,kit:kid||''});ids.push(m.id);n++;};
+    items.forEach(function(it){
+      if(it.kit){var k=K(it.kit);if(!k)return;
+        if(k.state==='pret'&&k.holder&&k.holder!==p)addMove({type:'kitret',kit:k.id,person:k.holder,why:'Transféré à '+p,missing:[]});
+        k.state='pret';k.holder=p;k.since=nowIso();k.aff=aff||'';touch(k);nk++;
+        ids.push(addMove({type:'kitgive',kit:k.id,person:p,aff:aff||'',grp:grp}).id);
+        kitTools(k.id).forEach(function(t){if(t.state!=='perdu'&&t.state!=='hs'&&!(t.state==='pret'&&t.holder===p))giveTool(t,k.id);});return;}
+      var t=T(it.id);if(!t)return;giveTool(t,'');});
+    save();stopCam();closeModal(true);draw();toast('✓ '+(nk?nk+' kit(s), ':'')+n+' outil(s) affilié(s) à '+p+' — signé');
     sigUpload(cv,grp).then(function(path){var M=D().moves;ids.forEach(function(id){var m=M[id];if(!m)return;if(path)m.sig=path;else if(small)m.sigData=small;});save();});
   }
   function doBack(){
@@ -31666,12 +31755,115 @@ window.Outillage=(function(){
   }
   function giveFromCard(id){if(!S.sel){alert('Choisissez d’abord la personne dans « Par personne ».');S.tab='pers';draw();return;}openScan('give',[id]);}
 
+  /* ── Kits (02/12/2026) ── */
+  function kitCard(id){
+    var k=K(id);if(!k){alert('Kit introuvable : '+id);return;}var ed=canEdit(),kt=kitTools(id),lc=k.lastCheck;
+    var hist=moves().filter(function(m){return m.kit===id&&/^kit/.test(m.type);}).reverse().slice(0,20);
+    modal('<div class="otl-mh"><div class="otl-kico">🧰</div><div><h3>'+esc(kitLbl(k))+'</h3><div class="otl-mut">'+kt.length+' outil(s)'+(lc?' · contrôlé le '+fd(lc.at)+(lc.missing&&lc.missing.length?' — '+lc.missing.length+' manquant(s)':' — complet'):'')+'</div></div><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb">'
+      +'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+(k.state==='pret'?'<span class="otl-st otl-s-pret">Chez '+esc(k.holder)+'</span><span class="otl-mut">depuis le '+fd(k.since)+(k.aff?' · '+esc(affLbl(k.aff)):'')+'</span>':'<span class="otl-st otl-s-stock">En stock</span>')+'</div>'
+      +'<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">'
+      +(k.state==='pret'?'<button class="otl-btn otl-ac" data-om="goto" data-n="'+esc(k.holder)+'">👷 Voir '+esc(k.holder)+'</button>'+(ed?'<button class="otl-btn otl-gh" data-om="kitchk" data-k="ctl" data-id="'+esc(id)+'">🔍 Contrôler</button><button class="otl-btn otl-gn" data-om="kitchk" data-k="ret" data-id="'+esc(id)+'">↩ Reprendre le kit</button>':''):'')
+      +(k.state!=='pret'&&ed?'<button class="otl-btn otl-ac" data-om="kitgive" data-id="'+esc(id)+'"'+(S.sel?'':' disabled')+'>📷 Donner'+(S.sel?' à '+esc(S.sel):' (choisissez une personne)')+'</button><button class="otl-btn otl-gh" data-om="kitchk" data-k="ctl" data-id="'+esc(id)+'">🔍 Contrôler (au dépôt)</button>':'')
+      +'<button class="otl-btn otl-gh" data-om="kitlbl" data-id="'+esc(id)+'">🖨 Étiquettes du kit</button>'
+      +(ed?'<button class="otl-btn otl-gh" data-om="kitadd" data-id="'+esc(id)+'">＋ Outil dans ce kit</button><button class="otl-btn otl-gh" data-om="kitedit" data-id="'+esc(id)+'">✎ Nom</button>':'')+'</div>'
+      +'<div style="margin-top:14px;border:1px solid var(--ob);border-radius:12px;overflow:auto"><table><tr><th></th><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>État</th></tr>'
+      +(kt.length?kt.map(function(t){var off=k.state==='pret'&&!(t.state==='pret'&&t.holder===k.holder);return '<tr'+(off?' style="background:#FFFBEB"':'')+'><td style="width:36px;font-size:18px">'+(t.ico||'📦')+'</td><td class="otl-num"><a href="javascript:void 0" data-om="tool1" data-id="'+esc(t.id)+'" style="color:inherit">'+esc(t.id)+'</a></td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref||'')+'</td><td>'+(t.qty||1)+'</td><td>'+stTag(t)+'</td></tr>';}).join(''):'<tr><td colspan="6" class="otl-empty">Kit vide'+(ed?' — « ＋ Outil dans ce kit »':'')+'</td></tr>')+'</table></div>'
+      +'<div style="margin-top:14px"><b>Historique du kit</b>'+(hist.length?hist.map(histRow).join(''):'<div class="otl-mut" style="margin-top:6px">Jamais donné.</div>')+'</div>'
+      +(ed&&k.state!=='pret'&&!kt.length?'<button class="otl-btn otl-rd" style="margin-top:14px" data-om="kitdel" data-id="'+esc(id)+'">🗑 Supprimer ce kit vide</button>':'')+'</div>');
+  }
+  function kitNew(id){if(!canEdit())return;var k=id?K(id):null;
+    var sug='700';if(!k){var mx=0;kits().forEach(function(x){if(/^\d+$/.test(x.id))mx=Math.max(mx,+x.id);});if(mx)sug=String(Math.floor(mx/100)*100+100);}
+    modal('<div class="otl-mh"><h3>'+(k?'✎ Kit '+esc(k.id):'＋ Nouveau kit')+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-g2">'
+      +'<div class="otl-f">N° DU KIT (ne changera jamais)<input id="otl-k1" value="'+esc(k?k.id:sug)+'"'+(k?' disabled':'')+' inputmode="numeric"></div>'
+      +'<div class="otl-f">NOM (facultatif)<input id="otl-k2" value="'+esc(k?k.name||'':'')+'" placeholder="Caisse électricien"></div></div>'
+      +(k?'':'<div class="otl-mut" style="margin-top:10px">Ses outils seront numérotés à la suite : '+esc(sug)+' → '+(+sug+1||'701')+', '+(+sug+2||'702')+'…</div>')
+      +'<button class="otl-btn otl-ac otl-big" style="width:100%;margin-top:14px" data-om="kitok" data-id="'+esc(k?k.id:'')+'">'+(k?'Enregistrer':'Créer le kit')+'</button></div>',true);
+    var f=$(k?'otl-k2':'otl-k1');if(f)f.focus();}
+  function doKitNew(id){var nid=id||normId($('otl-k1').value);if(!nid){alert('Le n° du kit est obligatoire.');return;}
+    var all=D().kits,k=id?all[id]:null;
+    if(!id){if(all[nid]&&!all[nid].deleted){alert('Le kit '+nid+' existe déjà.');return;}if(T(nid)){alert('Le n° '+nid+' est déjà celui d’un outil.');return;}k={id:nid,state:'stock',holder:'',since:'',aff:''};all[nid]=k;delete k.deleted;}
+    k.name=$('otl-k2').value.trim();touch(k);save();closeModal(true);S.tab='kits';draw();if(!id)kitCard(nid);toast('✓ Kit '+nid+(id?' modifié':' créé'));}
+  function kitDel(id){var k=K(id);if(!k||kitTools(id).length||k.state==='pret')return;if(!confirm('Supprimer le kit '+id+' ?'))return;k.deleted=true;touch(k);save();closeModal();}
+
+  // Contrôle ('ctl') ou reprise ('ret') d'un kit : on scanne (ou coche) chaque outil présent, le reste est « manquant ».
+  // Pour chaque manquant : perdu, ou encore chez la personne / à revoir. SIGNATURE de la personne obligatoire.
+  function kitCheck(id,mode){
+    if(!canEdit())return;var k=K(id);if(!k)return;stopCam();
+    KC.id=id;KC.mode=mode==='ret'?'ret':'ctl';KC.pres={};SC.last='';
+    var who=k.state==='pret'?k.holder:'';
+    var title=(KC.mode==='ret'?'↩ Reprendre le ':'🔍 Contrôle du ')+esc(kitLbl(k))+(who?' — '+esc(who):'');
+    modal('<div class="otl-mh"><h3>'+title+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:12px">Scannez chaque outil présent dans la caisse (ou cochez-le si l’étiquette est abîmée). Ce qui n’est pas scanné apparaît en rouge, « manquant ».</div>'
+      +'<div class="otl-scan"><div><div class="otl-cam" id="otl-cam">Ouverture de la caméra…</div>'
+      +'<div style="display:flex;gap:6px;margin-top:10px"><input id="otl-man" class="otl-in" placeholder="ou tapez le n° (ex. 703)" autocomplete="off"><button class="otl-btn otl-gh" data-om="man">OK</button></div></div>'
+      +'<div id="otl-kcl"></div></div></div>');
+    var mi=$('otl-man');if(mi)mi.addEventListener('keydown',function(e){if(e.key==='Enter'){onCode(mi.value);mi.value='';}});
+    drawKC();startCam();
+  }
+  function kcList(){return kitTools(KC.id).filter(function(t){return t.state!=='perdu'&&t.state!=='hs';});}
+  function onKitCode(raw){
+    var id=raw.indexOf(PFX)===0?raw.slice(PFX.length):raw.indexOf(KPFX)===0?'':raw;id=normId(id);if(!id)return;
+    var now=Date.now();if(id===SC.last&&now-SC.lastAt<2500)return;SC.last=id;SC.lastAt=now;
+    var t=T(id);
+    if(!t){beep(false);kcMsg('QR inconnu : '+id,true);return;}
+    if(t.kit!==KC.id){beep(false);kcMsg(id+' n’est pas dans ce kit'+(t.kit?' (kit '+t.kit+')':''),true);return;}
+    if(t.state==='perdu'){beep(true);KC.pres[id]=1;kcMsg('🔵 '+id+' était déclaré perdu : il sera marqué retrouvé');drawKC(id);return;}
+    if(KC.pres[id]){kcMsg(id+' déjà coché');return;}
+    beep(true);KC.pres[id]=1;drawKC(id);
+  }
+  function kcToggle(id){if(KC.pres[id])delete KC.pres[id];else KC.pres[id]=1;drawKC();}
+  function kcMsg(m,bad){var el=$('otl-kmsg');if(el){el.textContent=m;el.style.color=bad?'#DC2626':'#4B4868';clearTimeout(kcMsg.t);kcMsg.t=setTimeout(function(){if(el)el.textContent='';},3000);}}
+  function drawKC(fl){
+    var el=$('otl-kcl'),k=K(KC.id);if(!el||!k)return;
+    var keep={};[].forEach.call(el.querySelectorAll('input[type=radio]:checked'),function(r){keep[r.name]=r.value;});
+    var who=k.state==='pret'?k.holder:'',ls=kcList(),found=kitTools(KC.id).filter(function(t){return t.state==='perdu'&&KC.pres[t.id];});
+    var miss=ls.filter(function(t){return !KC.pres[t.id];}),np=ls.length-miss.length+found.length;
+    var x='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:15px;color:'+(miss.length?'var(--ord)':'var(--ogn)')+'">'+(miss.length?'✓ '+np+' présent(s) — ⚠ '+miss.length+' manquant(s)':'✓ Kit complet ('+np+')')+'</b></div><div id="otl-kmsg" style="font-size:12px;font-weight:700;min-height:16px;margin-bottom:4px"></div>';
+    ls.concat(found).forEach(function(t){var ok=!!KC.pres[t.id],nm='otl-km-'+t.id;
+      var elsewhere=t.state==='pret'&&who&&t.holder!==who?' <span class="otl-tag otl-warn">chez '+esc(t.holder)+'</span>':t.state==='stock'&&who?' <span class="otl-tag otl-oth">en stock</span>':t.state==='perdu'?' <span class="otl-tag otl-warn">était perdu</span>':'';
+      x+='<div class="otl-chk '+(ok?'ok':'ko')+(fl===t.id?' fl':'')+'"><span style="font-size:18px">'+(t.ico||'📦')+'</span><div style="min-width:0"><div style="font-weight:800"><span class="otl-num">'+esc(t.id)+'</span> '+esc(t.des)+elsewhere+'</div><div class="otl-mut">réf. '+esc(t.ref||'—')+' · qté '+(t.qty||1)+'</div></div><div class="st">'
+        +'<button class="otl-btn otl-sm '+(ok?'otl-gn':'otl-gh')+'" data-om="kpres" data-id="'+esc(t.id)+'">'+(ok?'✓ Présent':'Cocher présent')+'</button>'
+        +(!ok&&who?'<label style="font-size:12px;font-weight:800;color:#DC2626;white-space:nowrap"><input type="radio" name="'+nm+'" value="l"'+(keep[nm]==='l'?' checked':'')+'> Perdu</label><label style="font-size:12px;font-weight:800;color:#4B4868;white-space:nowrap"><input type="radio" name="'+nm+'" value="k"'+(keep[nm]!=='l'?' checked':'')+'> '+(KC.mode==='ret'?'Reste chez '+esc(who.split(' ')[0]):'À revoir')+'</label>':'')
+        +(!ok&&!who?'<label style="font-size:12px;font-weight:800;color:#DC2626;white-space:nowrap"><input type="radio" name="'+nm+'" value="l"'+(keep[nm]==='l'?' checked':'')+'> Perdu</label><label style="font-size:12px;font-weight:800;color:#4B4868;white-space:nowrap"><input type="radio" name="'+nm+'" value="k"'+(keep[nm]!=='l'?' checked':'')+'> À revoir</label>':'')
+        +'</div></div>';});
+    if(!ls.length&&!found.length)x+='<div class="otl-empty">Aucun outil dans ce kit.</div>';
+    // (02/12/2026, règle de l'utilisateur) signature OBLIGATOIRE seulement quand on donne ; FACULTATIVE à la reprise ; aucune au contrôle
+    x+='<div style="margin-top:12px">'+(KC.mode==='ret'?'<div class="otl-mut" style="margin-bottom:6px"><b style="color:#1C1A33">Signature'+(who?' de '+esc(who):'')+'</b> (facultative) — « Je rends le kit '+esc(k.id)+' dans l’état ci-dessus. »</div><canvas class="otl-sig" id="otl-sig"></canvas>':'')
+      +'<div style="display:flex;gap:8px;margin-top:10px">'+(KC.mode==='ret'?'<button class="otl-btn otl-gh" data-om="sigclr">Effacer</button>':'')+'<button class="otl-btn otl-big '+(KC.mode==='ret'?'otl-gn':'otl-ac')+'" style="flex:1" data-om="kchkok">✓ '+(KC.mode==='ret'?'Valider la reprise du kit':'Valider le contrôle')+'</button></div></div>';
+    var hadSig=SIG.has,cv=$('otl-sig'),img=null;if(hadSig&&cv){try{img=cv.toDataURL();}catch(e){}}
+    SIG.has=false;el.innerHTML=x;if($('otl-sig'))sigInit();
+    if(img&&$('otl-sig')){var c=$('otl-sig'),im=new Image();im.onload=function(){var g=c.getContext('2d');g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(im,0,0,c.width,c.height);g.restore();SIG.has=true;};im.src=img;} // la signature reste quand on coche après avoir signé
+  }
+  function doKitCheck(){
+    var k=K(KC.id);if(!k)return;
+    var who=k.state==='pret'?k.holder:'',grp=uid('g'),cv=(SIG.has&&$('otl-sig'))?sigPack():null,small=null;try{small=cv?cv.toDataURL('image/jpeg',.6):null;}catch(e){}
+    var miss=[],lost=[],ids=[],ret=KC.mode==='ret';
+    kitTools(KC.id).forEach(function(t){
+      if(t.state==='hs')return;
+      var present=!!KC.pres[t.id];
+      if(t.state==='perdu'){if(present){addMove({type:'found',tool:t.id,person:t.holder||''});delete t.lostAt;
+          if(ret||!who){t.state='stock';t.holder='';t.since='';t.aff='';}else{t.state='pret';t.holder=who;t.since=nowIso();t.aff=k.aff||'';}touch(t);}return;}
+      if(present){
+        if(ret&&t.state==='pret'){ids.push(addMove({type:'ret',tool:t.id,person:t.holder||'',grp:grp,kit:k.id}).id);t.state='stock';t.holder='';t.since='';t.aff='';touch(t);}
+        return;}
+      miss.push(t.id);
+      var r=document.querySelector('input[name="otl-km-'+t.id+'"]:checked'),v=r?r.value:'k';
+      if(v==='l'){lost.push(t.id);addMove({type:'lost',tool:t.id,person:(t.state==='pret'?t.holder:who)||'',why:(ret?'Manquant à la reprise du kit ':'Manquant au contrôle du kit ')+k.id});
+        if(t.state!=='pret'&&who)t.holder=who;t.state='perdu';t.lostAt=nowIso();touch(t);}
+    });
+    var m=addMove({type:ret?'kitret':'kitctl',kit:k.id,person:who,missing:miss,lost:lost,grp:grp});ids.push(m.id);
+    k.lastCheck={at:nowIso(),by:me(),missing:miss,mode:KC.mode};
+    if(ret){k.state='stock';k.holder='';k.since='';k.aff='';}
+    touch(k);save();var kid=k.id;closeModal(true);draw();
+    toast((ret?'✓ Kit '+kid+' repris':'✓ Kit '+kid+' contrôlé')+(miss.length?' — '+miss.length+' manquant(s)'+(lost.length?', '+lost.length+' déclaré(s) perdu(s)':''):' — complet')+' · signé');
+    sigUpload(cv,grp).then(function(path){var M=D().moves;ids.forEach(function(id){var mm=M[id];if(!mm)return;if(path)mm.sig=path;else if(small)mm.sigData=small;});save();});
+  }
+
   /* ── Fiche d'un outil ── */
   function toolCard(id){
     var t=T(id);if(!t){alert('Outil introuvable : '+id);return;}var ed=canEdit();
     var hist=moves().filter(function(m){return m.tool===id;}).reverse().slice(0,20);
     modal('<div class="otl-mh"><h3>'+(t.ico||'📦')+' '+esc(t.des)+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb">'
-      +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span class="otl-num" style="font-size:18px">'+esc(t.id)+'</span><span class="otl-mut">réf. '+esc(t.ref||'—')+' · qté '+(t.qty||1)+'</span>'+stTag(t)
+      +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span class="otl-num" style="font-size:18px">'+esc(t.id)+'</span><span class="otl-mut">réf. '+esc(t.ref||'—')+' · qté '+(t.qty||1)+'</span>'+(t.kit&&K(t.kit)?'<button class="otl-btn otl-gh otl-sm" data-om="kit" data-id="'+esc(t.kit)+'">🧰 Kit '+esc(t.kit)+'</button>':'')+stTag(t)
       +(t.state==='pret'?'<span class="otl-mut">depuis le '+fd(t.since)+' ('+days(t.since)+' j)'+(t.aff?' · '+esc(affLbl(t.aff)):'')+'</span>':'')+(t.state==='perdu'?'<span class="otl-mut">le '+fd(t.lostAt)+' — '+esc(t.holder||'')+'</span>':'')+'</div>'
       +'<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">'
       +(t.state==='pret'?'<button class="otl-btn otl-ac" data-om="goto" data-n="'+esc(t.holder)+'">👷 Voir '+esc(t.holder)+'</button>'+(ed?'<button class="otl-btn otl-gn" data-om="ret" data-id="'+esc(id)+'">↩ Rendu</button><button class="otl-btn otl-rd" data-om="lost" data-id="'+esc(id)+'">Déclarer perdu</button>':''):'')
@@ -31692,13 +31884,16 @@ window.Outillage=(function(){
       +'<div class="otl-mut" style="margin-top:10px">L’outil reste au nom de '+esc(t.holder||'—')+' dans le bilan des pertes. S’il réapparaît, scannez-le : il sera marqué « retrouvé ».</div>'
       +'<button class="otl-btn otl-rdf otl-big" style="width:100%;margin-top:14px" data-om="lostok" data-id="'+esc(id)+'">Déclarer perdu</button></div>',true);}
   function doLost(id){var t=T(id);if(!t)return;var w=$('otl-why').value,c=$('otl-wc').value.trim();addMove({type:'lost',tool:id,person:t.holder||'',why:w+(c?' — '+c:'')});t.state='perdu';t.lostAt=nowIso();touch(t);save();closeModal(true);draw();toast('🔴 '+id+' déclaré perdu'+(t.holder?' ('+t.holder+')':''));}
-  function departAsk(){if(!canEdit())return;var p=P(S.sel),held=heldBy(S.sel);if(!held.length)return;
-    modal('<div class="otl-mh"><h3>🏁 Départ / fin de mission — '+esc(p.n)+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:10px">Pour chaque outil : rendu ou perdu. Rien ne reste « en sa possession » après son départ.</div>'
+  // outils hors kit d'une personne (ceux de ses kits se reprennent avec le kit)
+  function heldLoose(nm){return heldBy(nm).filter(function(t){var k=t.kit&&K(t.kit);return !(k&&k.state==='pret'&&k.holder===nm);});}
+  function departAsk(){if(!canEdit())return;var p=P(S.sel),held=heldLoose(S.sel),pk=kitsOf(S.sel);if(!held.length)return;
+    modal('<div class="otl-mh"><h3>🏁 Départ / fin de mission — '+esc(p.n)+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:10px">Pour chaque outil hors kit : rendu ou perdu. Rien ne reste « en sa possession » après son départ.</div>'
+      +(pk.length?'<div class="otl-alert otl-a-or">🧰 Il a aussi '+pk.map(function(k){return '<b>'+esc(kitLbl(k))+'</b>';}).join(', ')+' : reprenez '+(pk.length>1?'chaque kit':'le kit')+' avec « ↩ Reprendre le kit » (contrôle + signature).</div>':'')
       +held.map(function(t){return '<div class="otl-tc"><div class="otl-ico">'+(t.ico||'📦')+'</div><div style="flex:1;min-width:0"><b>'+esc(t.des)+'</b><div class="otl-mut">'+esc(t.id)+' · depuis le '+fd(t.since)+'</div></div><label style="font-weight:800;color:#16A34A;white-space:nowrap"><input type="radio" name="otl-d-'+esc(t.id)+'" value="r" checked> Rendu</label><label style="font-weight:800;color:#DC2626;margin-left:10px;white-space:nowrap"><input type="radio" name="otl-d-'+esc(t.id)+'" value="l"> Perdu</label></div>';}).join('')
       +'<div class="otl-mut" style="margin:12px 0 6px"><b style="color:#1C1A33">Signature de '+esc(p.n)+'</b> (solde du matériel)</div><canvas class="otl-sig" id="otl-sig"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="otl-btn otl-gh" data-om="sigclr">Effacer</button>'
       +'<button class="otl-btn otl-ac otl-big" style="flex:1" data-om="departok">✓ Valider le solde matériel</button></div></div>');sigInit();}
   function doDepart(){var p=S.sel,r=0,l=0,grp=uid('g'),cv=SIG.has?sigPack():null,ids=[];
-    heldBy(p).forEach(function(t){var el=document.querySelector('input[name="otl-d-'+t.id.replace(/"/g,'')+'"]:checked'),v=el?el.value:'r';
+    heldLoose(p).forEach(function(t){var el=document.querySelector('input[name="otl-d-'+t.id.replace(/"/g,'')+'"]:checked'),v=el?el.value:'r';
       if(v==='l'){addMove({type:'lost',tool:t.id,person:p,why:'Non rendu au départ / fin de mission'});t.state='perdu';t.lostAt=nowIso();l++;}
       else{ids.push(addMove({type:'ret',tool:t.id,person:p,grp:grp,why:'Départ / fin de mission'}).id);t.state='stock';t.holder='';t.since='';t.aff='';r++;}
       touch(t);});
@@ -31706,28 +31901,35 @@ window.Outillage=(function(){
     if(cv)sigUpload(cv,grp).then(function(path){if(!path)return;var M=D().moves;ids.forEach(function(id){if(M[id])M[id].sig=path;});save();});}
 
   /* ── Ajouter / modifier un outil ── */
-  function editTool(id){if(!canEdit())return;var t=id?T(id):null;
-    modal('<div class="otl-mh"><h3>'+(t?'✎ Modifier '+esc(t.id):'＋ Ajouter un outil')+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-g2">'
-      +'<div class="otl-f">N°<input id="otl-a1" value="'+esc(t?t.id:nextId())+'"'+(t?' disabled':'')+'></div>'
+  function editTool(id,kid){if(!canEdit())return;var t=id?T(id):null;kid=t?(t.kit||''):(kid||'');
+    modal('<div class="otl-mh"><h3>'+(t?'✎ Modifier '+esc(t.id):'＋ Ajouter un outil'+(kid?' au kit '+esc(kid):''))+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-g2">'
+      +'<div class="otl-f">KIT<select id="otl-a7"'+(t&&t.state==='pret'?' disabled':'')+'><option value="">— Hors kit —</option>'+kits().map(function(k){return '<option value="'+esc(k.id)+'"'+(k.id===kid?' selected':'')+'>'+esc(kitLbl(k))+'</option>';}).join('')+'</select></div>'
+      +'<div class="otl-f">N°<input id="otl-a1" value="'+esc(t?t.id:nextId(kid))+'"'+(t?' disabled':'')+'></div>'
       +'<div class="otl-f">DÉSIGNATION *<input id="otl-a2" value="'+esc(t?t.des:'')+'" placeholder="Perceuse visseuse 18V"></div>'
       +'<div class="otl-f">RÉFÉRENCE<input id="otl-a3" value="'+esc(t?t.ref:'')+'" placeholder="DHP482Z"></div>'
       +'<div class="otl-f">QUANTITÉ (sous ce QR)<input id="otl-a4" type="number" min="1" value="'+(t?t.qty||1:1)+'"></div>'
       +'<div class="otl-f">TYPE<select id="otl-a5">'+CATS.map(function(c){return '<option value="'+c[0]+'"'+(t&&t.ico===c[0]?' selected':'')+'>'+c[0]+' '+c[1]+'</option>';}).join('')+'</select></div></div>'
       +(t?'':'<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600"><input type="checkbox" id="otl-a6" checked> Imprimer son étiquette QR tout de suite</label>')
       +'<div style="display:flex;gap:8px;margin-top:14px">'+(t&&t.state!=='pret'?'<button class="otl-btn otl-rd" data-om="del" data-id="'+esc(t.id)+'">🗑 Supprimer</button>':'')+'<button class="otl-btn otl-ac otl-big" style="flex:1" data-om="editok" data-id="'+esc(t?t.id:'')+'">'+(t?'Enregistrer':'Ajouter')+'</button></div></div>',true);
-    var f=$('otl-a2');if(f)f.focus();}
+    var f=$('otl-a2');if(f)f.focus();
+    // n° proposé selon le kit choisi (701, 702… pour le kit 700), tant qu'on ne l'a pas tapé soi-même
+    var ks=$('otl-a7'),n1=$('otl-a1');if(ks&&n1&&!t){var auto=n1.value;n1.addEventListener('input',function(){auto=null;});ks.addEventListener('change',function(){if(auto!==null){n1.value=nextId(ks.value);auto=n1.value;}});}}
   function doEdit(id){var des=$('otl-a2').value.trim();if(!des){alert('La désignation est obligatoire.');return;}
     var nid=id||normId($('otl-a1').value);if(!nid){alert('Le n° est obligatoire.');return;}
     var all=D().tools,t=id?all[id]:null;
-    if(!id){if(all[nid]&&!all[nid].deleted){alert('Le n° '+nid+' existe déjà.');return;}t={id:nid,state:'stock',holder:'',since:'',aff:''};all[nid]=t;}
+    if(!id){if(all[nid]&&!all[nid].deleted){alert('Le n° '+nid+' existe déjà.');return;}if(K(nid)){alert('Le n° '+nid+' est celui d’un kit.');return;}t={id:nid,state:'stock',holder:'',since:'',aff:''};all[nid]=t;}
+    var ks=$('otl-a7');if(ks&&!ks.disabled){var nk=ks.value||'';if((t.kit||'')!==nk){t.kit=nk;var kk=nk&&K(nk);
+        // ajouté à un kit déjà donné : l'outil part avec le kit (même personne)
+        if(kk&&kk.state==='pret'&&t.state==='stock'){t.state='pret';t.holder=kk.holder;t.since=nowIso();t.aff=kk.aff||'';addMove({type:'give',tool:t.id,person:kk.holder,kit:nk,why:'Ajouté au kit '+nk});}}}
     t.des=des;t.ref=$('otl-a3').value.trim();t.qty=Math.max(1,+$('otl-a4').value||1);t.ico=$('otl-a5').value;delete t.deleted;touch(t);
-    var pr=!id&&$('otl-a6')&&$('otl-a6').checked;save();closeModal(true);draw();toast('✓ '+nid+(id?' modifié':' ajouté'));if(pr)printLabels([nid]);}
+    var pr=!id&&$('otl-a6')&&$('otl-a6').checked,kp=t.kit&&K(t.kit);save();closeModal(true);draw();toast('✓ '+nid+(id?' modifié':' ajouté')+(t.kit?' (kit '+t.kit+')':''));if(pr)printLabels([nid]);else if(kp&&!id)kitCard(t.kit);}
   function delTool(id){var t=T(id);if(!t||t.state==='pret')return;if(!confirm('Supprimer l’outil '+id+' — '+t.des+' ?\n\nSon historique reste dans les pertes / mouvements.'))return;t.deleted=true;touch(t);save();closeModal(true);draw();}
 
   /* ── Étiquettes QR (planche A4) ── */
-  function printLabels(ids){
+  function printLabels(ids,kitIds){
     var ls=ids?ids.map(T).filter(Boolean):tools().filter(function(t){var q=S.tq.trim().toLowerCase();return t.state!=='perdu'&&(S.tf==='all'||t.state===S.tf)&&(!q||(t.id+' '+t.des+' '+t.ref+' '+(t.holder||'')).toLowerCase().indexOf(q)>=0);});
-    if(!ls.length){alert('Aucun outil à étiqueter.');return;}
+    var kl=(kitIds||[]).map(K).filter(Boolean);
+    if(!ls.length&&!kl.length){alert('Aucun outil à étiqueter.');return;}
     var w=window.open('','_blank');if(!w){alert('Autorisez les fenêtres pour ce site.');return;}
     w.document.write('<p style="font-family:Arial">Préparation des étiquettes…</p>');
     loadJs(QRGEN,function(){return !!window.qrcode;}).then(function(){
@@ -31735,12 +31937,15 @@ window.Outillage=(function(){
         // (01/12/2026, demande de l'utilisateur) QR SEUL, sans texte (le scan donne toutes les infos), petit pour tenir sur l'outil.
         // Taille au choix dans la page (15 mm par défaut) ; marge blanche de 2 carrés autour (nécessaire à la lecture).
         return '<div class="l" title="'+esc(t.id+' — '+t.des)+'">'+g.createSvgTag({cellSize:4,margin:2,scalable:true})+'</div>';}).join('');
+      // (02/12/2026) QR des kits (à coller sur la caisse), en premier, un peu plus grands, avec le n° du kit en dessous
+      var kcells=kl.map(function(k){var g=window.qrcode(0,'M');g.addData(KPFX+k.id);g.make();
+        return '<div class="l k" title="'+esc(kitLbl(k))+'">'+g.createSvgTag({cellSize:4,margin:2,scalable:true})+'<b>KIT '+esc(k.id)+'</b></div>';}).join('');
       var sz=[[27,'Grand · 27 mm'],[20,'Moyen · 20 mm'],[15,'Petit · 15 mm'],[12,'Mini · 12 mm']];
       var html='<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Etiquettes_outillage</title><style>:root{--s:15mm}body{font-family:Arial,sans-serif;margin:0;background:#E5E7EB}.bar{position:sticky;top:0;background:#1C1A33;color:#fff;padding:10px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bar button{border:none;border-radius:8px;padding:8px 12px;font-weight:800;cursor:pointer;background:#fff;color:#1C1A33}.bar .z{background:rgba(255,255,255,.15);color:#fff}.bar .z.on{background:#6457F4}.bar small{opacity:.75}'
-        +'.pg{width:210mm;margin:10px auto;background:#fff;padding:8mm}.g{display:flex;flex-wrap:wrap;gap:2.5mm}.l{width:calc(var(--s) + 2mm);height:calc(var(--s) + 2mm);border:1px dashed #BBB;display:flex;align-items:center;justify-content:center;break-inside:avoid}.l svg{width:var(--s);height:var(--s);display:block}'
-        +'@page{size:A4;margin:8mm}@media print{body{background:#fff}.bar{display:none}.pg{margin:0;padding:0;width:auto}}</style></head><body><div class="bar"><b>Étiquettes QR — '+ls.length+' outil(s)</b><span style="flex:1"></span><small>Taille :</small>'
+        +'.pg{width:210mm;margin:10px auto;background:#fff;padding:8mm}.g{display:flex;flex-wrap:wrap;gap:2.5mm}.l{width:calc(var(--s) + 2mm);height:calc(var(--s) + 2mm);border:1px dashed #BBB;display:flex;align-items:center;justify-content:center;break-inside:avoid}.l svg{width:var(--s);height:var(--s);display:block}.l.k{flex-direction:column;width:calc(var(--s) * 1.6 + 4mm);height:auto;padding:2mm 0;gap:1mm}.l.k svg{width:calc(var(--s) * 1.6);height:calc(var(--s) * 1.6)}.l.k b{font:900 9pt Consolas,monospace}.sep{width:100%;height:0;border-top:1px solid #DDD;margin:2mm 0}'
+        +'@page{size:A4;margin:8mm}@media print{body{background:#fff}.bar{display:none}.pg{margin:0;padding:0;width:auto}}</style></head><body><div class="bar"><b>Étiquettes QR — '+(kl.length?kl.length+' kit(s) · ':'')+ls.length+' outil(s)</b><span style="flex:1"></span><small>Taille :</small>'
         +sz.map(function(z){return '<button class="z'+(z[0]===15?' on':'')+'" onclick="document.documentElement.style.setProperty(\'--s\',\''+z[0]+'mm\');[].forEach.call(document.querySelectorAll(\'.z\'),function(b){b.classList.remove(\'on\')});this.classList.add(\'on\')">'+z[1]+'</button>';}).join('')
-        +'<button onclick="print()">🖨 Imprimer</button></div><div class="pg"><div class="g">'+cells+'</div></div></body></html>';
+        +'<button onclick="print()">🖨 Imprimer</button></div><div class="pg"><div class="g">'+kcells+(kcells&&cells?'<div class="sep"></div>':'')+cells+'</div></div></body></html>';
       w.document.open();w.document.write(html);w.document.close();
     }).catch(function(e){w.close();alert(e.message);});
   }
@@ -31780,25 +31985,31 @@ window.Outillage=(function(){
   function readImport(data,name){
     var wb=window.XLSX.read(data,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]],rows=window.XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
     var hr=-1,c={};for(var i=0;i<Math.min(rows.length,30);i++){var r=rows[i].map(function(v){return String(v).trim().toLowerCase();});var di=r.findIndex(function(v){return /d[ée]signation|libell[ée]|description/.test(v);});
-      if(di>=0){hr=i;c.des=di;c.num=r.findIndex(function(v){return /^(n°|no|n\.|num|numéro|numero|code|id|repère|repere)/.test(v);});c.ref=r.findIndex(function(v,j){return j!==di&&/r[ée]f/.test(v);});c.qty=r.findIndex(function(v){return /qt|quantit/.test(v);});break;}}
+      if(di>=0){hr=i;c.des=di;c.num=r.findIndex(function(v){return /^(n°|no|n\.|num|numéro|numero|code|id|repère|repere)/.test(v);});c.ref=r.findIndex(function(v,j){return j!==di&&/r[ée]f/.test(v);});c.qty=r.findIndex(function(v){return /qt|quantit/.test(v);});c.kit=r.findIndex(function(v){return /^kit|caisse|dotation/.test(v);});break;}}
     if(hr<0){alert('Colonne « Désignation » introuvable dans la 1re feuille.');return;}
     var out=[],seen={},nx=+(nextId().slice(4));
     if(c.num>=0)rows.slice(hr+1).forEach(function(r){var m=/^OUT-(\d+)$/.exec(normId(r[c.num]));if(m)nx=Math.max(nx,+m[1]+1);}); // n° auto après ceux du fichier
-    rows.slice(hr+1).forEach(function(r){var des=String(r[c.des]||'').trim();if(!des)return;var id=c.num>=0?normId(r[c.num]):'';if(!id){id='OUT-'+String(nx++).padStart(3,'0');}
-      if(seen[id])return;seen[id]=1;out.push({id:id,des:des,ref:c.ref>=0?String(r[c.ref]||'').trim():'',qty:c.qty>=0?Math.max(1,parseInt(r[c.qty],10)||1):1});});
+    var kv=function(r){return c.kit>=0?normId(r[c.kit]).replace(/^KIT/,''):'';},km={};
+    rows.slice(hr+1).forEach(function(r){var k=kv(r);if(!k||!/^\d+$/.test(k))return;if(km[k]==null)km[k]=+nextId(k)-1;var n=c.num>=0?normId(r[c.num]):'';if(/^\d+$/.test(n))km[k]=Math.max(km[k],+n);});
+    rows.slice(hr+1).forEach(function(r){var des=String(r[c.des]||'').trim();if(!des)return;var id=c.num>=0?normId(r[c.num]):'',k=kv(r);
+      if(!id){id=(k&&km[k]!=null)?String(++km[k]):'OUT-'+String(nx++).padStart(3,'0');} // sans n° : suite du kit (701, 702…) ou OUT-xxx
+      if(seen[id])return;seen[id]=1;out.push({id:id,des:des,ref:c.ref>=0?String(r[c.ref]||'').trim():'',qty:c.qty>=0?Math.max(1,parseInt(r[c.qty],10)||1):1,kit:c.kit>=0?normId(r[c.kit]).replace(/^KIT/,''):''});});
     var ex=peek().tools,nNew=out.filter(function(t){return !ex[t.id]||ex[t.id].deleted;}).length;
+    var newKits={};out.forEach(function(t){if(t.kit&&!K(t.kit))newKits[t.kit]=1;});var nkn=Object.keys(newKits).length;
     IMP=out;
-    modal('<div class="otl-mh"><h3>⬆ Importer « '+esc(name)+' »</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div style="font-size:14px"><b>'+out.length+'</b> outil(s) lu(s) : <b style="color:#16A34A">'+nNew+' nouveau(x)</b>, '+(out.length-nNew)+' déjà connu(s) (désignation / référence / quantité mises à jour, sans toucher à qui l’a).</div>'
-      +'<div style="max-height:46vh;overflow:auto;margin-top:10px;border:1px solid #E7E5F2;border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr><th style="text-align:left;padding:6px">N°</th><th style="text-align:left;padding:6px">Désignation</th><th style="text-align:left;padding:6px">Référence</th><th style="padding:6px">Qté</th><th></th></tr>'
-      +out.slice(0,300).map(function(t){return '<tr><td style="padding:5px 6px" class="otl-num">'+esc(t.id)+'</td><td style="padding:5px 6px">'+esc(t.des)+'</td><td style="padding:5px 6px;color:#8A87A6">'+esc(t.ref)+'</td><td style="text-align:center">'+t.qty+'</td><td>'+(ex[t.id]&&!ex[t.id].deleted?'<span class="otl-tag otl-oth">connu</span>':'<span class="otl-tag" style="background:#DCFCE7;color:#15803D">nouveau</span>')+'</td></tr>';}).join('')+'</table></div>'
+    modal('<div class="otl-mh"><h3>⬆ Importer « '+esc(name)+' »</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div style="font-size:14px"><b>'+out.length+'</b> outil(s) lu(s) : <b style="color:#16A34A">'+nNew+' nouveau(x)</b>, '+(out.length-nNew)+' déjà connu(s) (désignation / référence / quantité mises à jour, sans toucher à qui l’a).'+(nkn?' <b style="color:#6457F4">'+nkn+' kit(s) créé(s)</b> : '+esc(Object.keys(newKits).join(', '))+'.':'')+'</div>'
+      +'<div style="max-height:46vh;overflow:auto;margin-top:10px;border:1px solid #E7E5F2;border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr><th style="text-align:left;padding:6px">N°</th><th style="text-align:left;padding:6px">Kit</th><th style="text-align:left;padding:6px">Désignation</th><th style="text-align:left;padding:6px">Référence</th><th style="padding:6px">Qté</th><th></th></tr>'
+      +out.slice(0,300).map(function(t){return '<tr><td style="padding:5px 6px" class="otl-num">'+esc(t.id)+'</td><td style="padding:5px 6px;color:#6457F4" class="otl-num">'+esc(t.kit||'')+'</td><td style="padding:5px 6px">'+esc(t.des)+'</td><td style="padding:5px 6px;color:#8A87A6">'+esc(t.ref)+'</td><td style="text-align:center">'+t.qty+'</td><td>'+(ex[t.id]&&!ex[t.id].deleted?'<span class="otl-tag otl-oth">connu</span>':'<span class="otl-tag" style="background:#DCFCE7;color:#15803D">nouveau</span>')+'</td></tr>';}).join('')+'</table></div>'
       +'<button class="otl-btn otl-ac otl-big" style="width:100%;margin-top:14px" data-om="impok">✓ Importer '+out.length+' outil(s)</button></div>');}
   function doImport(){if(!IMP)return;var all=D().tools,n=0;IMP.forEach(function(r){var t=all[r.id];if(!t||t.deleted){t={id:r.id,state:'stock',holder:'',since:'',aff:'',ico:'📦'};all[r.id]=t;delete t.deleted;}
+      if(r.kit){var ka=D().kits;if(!ka[r.kit]||ka[r.kit].deleted){ka[r.kit]={id:r.kit,name:'',state:'stock',holder:'',since:'',aff:''};touch(ka[r.kit]);}
+        if(t.state!=='pret')t.kit=r.kit;} // un outil déjà prêté change de kit à son retour seulement
       t.des=r.des;t.ref=r.ref;t.qty=r.qty;touch(t);n++;});IMP=null;save();closeModal(true);S.tab='tools';draw();toast('✓ '+n+' outil(s) importé(s) — pensez aux étiquettes QR');}
 
   function toast(m){var t=$('otl-toast');if(!t){t=document.createElement('div');t.id='otl-toast';t.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1C1A33;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;font-size:13px;z-index:9100;box-shadow:0 8px 24px rgba(0,0,0,.3);display:none;max-width:90vw';document.body.appendChild(t);}
     t.textContent=m;t.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(function(){t.style.display='none';},3000);}
 
-  return {render:render,refresh:refresh,leave:leave,canView:canView,canEdit:canEdit,countHeld:countHeld,_scan:onCode,_S:S,_SC:SC};
+  return {render:render,refresh:refresh,leave:leave,canView:canView,canEdit:canEdit,countHeld:function(nm){return countHeld(nm)+kitsOf(nm).length;},_scan:onCode,_S:S,_SC:SC,_KC:KC,_SIG:SIG};
 })();
 </script>
 
