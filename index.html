@@ -1932,7 +1932,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
         <div class="petro-tile-ico pt-pers"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="19" cy="17" r="6.5"/><path d="M7 39c0-7 5.4-12 12-12s12 5 12 12"/><circle cx="33.5" cy="15.5" r="5" opacity=".75"/><path d="M33 26.5c5 0 9 3.8 9 9.5" opacity=".75"/></svg></div>
         <div class="petro-tile-t">Personnel</div>
         <div class="petro-tile-s">Qui fait quoi, les heures de chacun, qui est absent</div>
-        <div class="petro-tile-chips"><span>Planning réunion</span><span>Feuilles d’heure</span><span id="petro-hub-chip-qr">QR Code</span><span>Vue équipe</span><span>Absences</span><span id="petro-hub-chip-outil">Outillage</span><span>Annuaire</span></div>
+        <div class="petro-tile-chips"><span>Planning réunion</span><span>Feuilles d’heure</span><span id="petro-hub-chip-qr">QR Code</span><span>Absences</span><span id="petro-hub-chip-outil">Outillage</span><span>Annuaire</span></div>
       </div>
       <div id="petro-hub-tile-docs" class="petro-tile" onclick="petroHubEnterDocs()" style="display:none">
         <div class="petro-tile-ico" style="background:#B45309">⛑️</div>
@@ -4315,7 +4315,6 @@ window.DroitsAcces = (function () {
     {key:'scr_globale',    label:'Vue d’ensemble › Vue globale', group:SCR_G, viewOnly:true},
     {key:'scr_reunion',    label:'Personnel › Planning réunion', group:SCR_G, viewOnly:true},
     {key:'scr_fiche',      label:'Personnel › Feuilles d’heure', group:SCR_G, viewOnly:true},
-    {key:'scr_equipe',     label:'Personnel › Vue équipe', group:SCR_G, viewOnly:true},
     {key:'scr_absences',   label:'Personnel › Absences', group:SCR_G, viewOnly:true}
   ];
   var GROUPS = ['Budget Heures', SCR_G]; // groupes dépliables, dans l'ordre d'affichage
@@ -6215,6 +6214,7 @@ function switchTab(t){
   }
 }
 function switchPersonnelTab(sub){
+  if(!sub||sub==='equipe')sub='fiche'; // (08/12/2026) « Vue équipe » retirée (demande de l'utilisateur) → Feuilles d'heure
   window._personnelTab=sub;
   _leaveCommandesTab('personnel');
   // Activer l'onglet Personnel dans la nav principale
@@ -32474,8 +32474,6 @@ window.PetroNav=(function(){
         on:function(){return !qrOpen()&&nbOn()==='personnel'&&window._personnelTab==='fiche';},go:function(){switchPersonnelTab('fiche');}},
       {k:'qr',lbl:'QR Code',vis:function(){return role()==='admin'||(typeof hasView==='function'&&hasView('qr_feuille'));},
         on:function(){return qrOpen();},go:function(){openQR();}},
-      {k:'equipe',lbl:'Vue équipe',vis:function(){return secVis('.nb[data-tab="personnel"]')&&secVis('[data-pt="equipe"]');},
-        on:function(){return !qrOpen()&&nbOn()==='personnel'&&window._personnelTab==='equipe';},go:function(){switchPersonnelTab('equipe');}},
       {k:'absences',lbl:'Absences',vis:function(){return secVis('.nb[data-tab="personnel"]')&&secVis('[data-pt="absences"]');},
         on:function(){return !qrOpen()&&nbOn()==='personnel'&&window._personnelTab==='absences';},go:function(){switchPersonnelTab('absences');}},
       // (01/12/2026) Outillage : qui a quel outil (droit « outillage », admin)
