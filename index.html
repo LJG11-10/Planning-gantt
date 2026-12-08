@@ -1912,16 +1912,24 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
       .petro-tile.sm .petro-tile-s{font-size:11.5px;line-height:1.35}
       #petro-hub-tile-qr{display:none!important}
       .petro-tile-s{display:none!important} /* (08/12/2026, demande de l'utilisateur) plus de phrase sous le titre des tuiles */
+      /* (08/12/2026, demande de l'utilisateur) Affaires / Personnel : juste un beau logo + le nom (plus de liste d'onglets) */
+      .petro-tile-chips{display:none!important}
+      .petro-tile.big{width:240px;padding:32px 24px 26px;align-items:center;text-align:center;gap:16px}
+      .petro-tile.big .petro-tile-ico{width:92px;height:92px;border-radius:26px;transition:transform .2s ease}
+      .petro-tile.big:hover .petro-tile-ico{transform:scale(1.06)}
+      .petro-tile.big .petro-tile-t{font-size:21px;letter-spacing:.2px}
+      .pt-aff{background:linear-gradient(145deg,#3F3F46 0%,#18181B 60%,#09090B 100%);box-shadow:0 10px 24px rgba(24,24,27,.35),inset 0 1px 0 rgba(255,255,255,.12)}
+      .pt-pers{background:linear-gradient(145deg,#F43F5E 0%,#E11D48 50%,#9F1239 100%);box-shadow:0 10px 24px rgba(225,29,72,.35),inset 0 1px 0 rgba(255,255,255,.2)}
     </style>
     <div style="display:flex;gap:22px;flex-wrap:wrap;justify-content:center">
-      <div id="petro-hub-tile-planning" class="petro-tile" onclick="petroHubEnterAffaires()">
-        <div class="petro-tile-ico" style="background:#27272A">📁</div>
+      <div id="petro-hub-tile-planning" class="petro-tile big" onclick="petroHubEnterAffaires()">
+        <div class="petro-tile-ico pt-aff"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="14" width="36" height="26" rx="5"/><path d="M18 14v-3.5a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3V14"/><path d="M6 25c11 4.5 25 4.5 36 0"/><rect x="21" y="25.5" width="6" height="5" rx="1.4" fill="#fff" stroke="none"/></svg></div>
         <div class="petro-tile-t">Affaires</div>
         <div class="petro-tile-s">Tout ce qui concerne une affaire, choisie dans le menu de gauche</div>
         <div class="petro-tile-chips"><span>Vue d’ensemble</span><span>Planning</span><span>Avancement</span><span>Bilan</span><span>Heures</span><span>Modifications</span><span id="petro-hub-chip-cmd">Commandes</span><span id="petro-hub-chip-docch">Documents</span></div>
       </div>
-      <div id="petro-hub-tile-equipe" class="petro-tile" onclick="petroHubEnterEquipe()">
-        <div class="petro-tile-ico" style="background:#0F766E">👥</div>
+      <div id="petro-hub-tile-equipe" class="petro-tile big" onclick="petroHubEnterEquipe()">
+        <div class="petro-tile-ico pt-pers"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="19" cy="17" r="6.5"/><path d="M7 39c0-7 5.4-12 12-12s12 5 12 12"/><circle cx="33.5" cy="15.5" r="5" opacity=".75"/><path d="M33 26.5c5 0 9 3.8 9 9.5" opacity=".75"/></svg></div>
         <div class="petro-tile-t">Personnel</div>
         <div class="petro-tile-s">Qui fait quoi, les heures de chacun, qui est absent</div>
         <div class="petro-tile-chips"><span>Planning réunion</span><span>Feuilles d’heure</span><span id="petro-hub-chip-qr">QR Code</span><span>Vue équipe</span><span>Absences</span><span id="petro-hub-chip-outil">Outillage</span><span>Annuaire</span></div>
