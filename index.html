@@ -26598,11 +26598,23 @@ window.QRFeuille=(function(){
       h+='</tbody></table></div>';
     }
     h+='</div>';
-    if(A.orph.length){
+    // (14/12/2026, demande de l'utilisateur) personnes ARCHIVÉES : section à part tout en bas, avec le choix
+    // Désactiver / Réactiver OU Supprimer (avant : mêlées aux « plus dans l'annuaire », Supprimer seulement)
+    var gpx=STORE.globalPersons||{},isArch=function(a){var g=gpx[a.person];return !!(g&&g.archived&&g.archived.at&&!(STORE._deletedPersons||{})[a.person]);};
+    var rowO=function(a){var i=A.orph.indexOf(a);return '<tr><td style="font-weight:700">'+esc(a.person)+'</td><td style="font-family:Consolas,monospace">'+esc(a.login)+'</td><td>'+statusHtml(a)+'</td><td style="text-align:right;white-space:nowrap">'
+      +(ed?(a.active?'<button type="button" onclick="QRFeuille._idActiveO('+i+',false)" style="'+btnSt(false)+';color:#B91C1C" title="La personne ne peut plus se connecter ; identifiant et mot de passe gardés">⛔ Désactiver</button> '
+                    :'<button type="button" onclick="QRFeuille._idActiveO('+i+',true)" style="'+btnSt(false)+';color:#15803D" title="Même identifiant et même mot de passe qu’avant">✓ Réactiver</button> ')
+        +'<button type="button" onclick="QRFeuille._idDel('+i+')" style="'+btnSt(false)+';color:#B91C1C" title="Supprime l’identifiant : il faudra en générer un nouveau">🗑 Supprimer</button>':'')+'</td></tr>';};
+    var oArc=A.orph.filter(isArch),oGone=A.orph.filter(function(a){return !isArch(a);});
+    if(oGone.length){
       h+='<div class="qrf-card"><div style="font-size:14px;font-weight:900;margin-bottom:4px">Identifiants de personnes qui ne sont plus dans l’annuaire (catégorie Chantier)</div>'
-        +'<div style="font-size:12px;color:#5B7576;margin-bottom:8px">Renommées, supprimées ou changées de catégorie. Vous pouvez les supprimer.</div>'
-        +'<table class="qrs-tbl"><tbody>'+A.orph.map(function(a,i){return '<tr><td style="font-weight:700">'+esc(a.person)+'</td><td style="font-family:Consolas,monospace">'+esc(a.login)+'</td><td>'+statusHtml(a)+'</td><td style="text-align:right">'
-          +(ed?'<button type="button" onclick="QRFeuille._idDel('+i+')" style="'+btnSt(false)+';color:#B91C1C">🗑 Supprimer</button>':'')+'</td></tr>';}).join('')+'</tbody></table></div>';
+        +'<div style="font-size:12px;color:#5B7576;margin-bottom:8px">Renommées, supprimées ou changées de catégorie. Vous pouvez les désactiver ou les supprimer.</div>'
+        +'<table class="qrs-tbl"><tbody>'+oGone.map(rowO).join('')+'</tbody></table></div>';
+    }
+    if(oArc.length){
+      h+='<div class="qrf-card"><div style="font-size:14px;font-weight:900;margin-bottom:4px">🗄 Personnes archivées ('+oArc.length+')</div>'
+        +'<div style="font-size:12px;color:#5B7576;margin-bottom:8px"><b>Désactiver</b> : la personne ne peut plus se connecter, mais son identifiant et son mot de passe sont gardés (à réactiver si elle revient). <b>Supprimer</b> : l’identifiant est effacé, il faudra en générer un nouveau.</div>'
+        +'<table class="qrs-tbl"><tbody>'+oArc.map(rowO).join('')+'</tbody></table></div>';
     }
     return h;
   }
@@ -26627,8 +26639,9 @@ window.QRFeuille=(function(){
       showCred(nm,login,pin,!a);
     }catch(e){A.busy=false;alert(errMsg(e).replace(/<[^>]+>/g,''));}
   }
-  async function _idActive(i,on){
-    var nm=A.rows[i];if(!nm||!canEdit())return;
+  function _idActiveO(i,on){var a=A.orph&&A.orph[i];if(a)return _idActive(-1,on,a.person);} // identifiant d'une personne archivée / plus dans l'annuaire
+  async function _idActive(i,on,nmX){
+    var nm=nmX||A.rows[i];if(!nm||!canEdit())return;
     if(!on&&!confirm('Désactiver l’accès de '+nm+' ?\n\nLa personne ne pourra plus se connecter ni envoyer de feuille. Ses heures déjà validées restent. Vous pourrez la réactiver plus tard avec le même identifiant et le même mot de passe.'))return;
     try{var r=await window.supa.rpc('qr_set_active',{p_person:nm,p_active:!!on});if(r.error)throw r.error;if(r.data!=='ok')throw new Error('refusé ('+r.data+')');}
     catch(e){alert(errMsg(e).replace(/<[^>]+>/g,''));return;}
@@ -27001,7 +27014,7 @@ window.QRFeuille=(function(){
     _set:_set,_tog:_tog,_veh:_veh,_addLine:_addLine,_delLine:_delLine,_lineAff:_lineAff,_line:_line,_lineSb:_lineSb,_copyDay:_copyDay,_ferOpen:_ferOpen,
     _pubLogin:_pubLogin,_pubLogout:_pubLogout,_pubEnd:_pubEnd,_pubWeek:_pubWeek,_pubWeeks:chooseWeek,_pubDays:_pubDays,_pubDay:_pubDay,_pubRecap:_pubRecap,_pubSend:_pubSend,
     _tab:_tab,_pubNow:_pubNow,_print:_print,_copy:_copy,
-    _idFilter:_idFilter,_idReload:_idReload,_idGen:_idGen,_idActive:_idActive,_idDel:_idDel,_credCopy:_credCopy,_credPrint:_credPrint,
+    _idFilter:_idFilter,_idReload:_idReload,_idGen:_idGen,_idActive:_idActive,_idActiveO:_idActiveO,_idDel:_idDel,_credCopy:_credCopy,_credPrint:_credPrint,
     _reload:_reload,_wtog:_wtog,_open:_open,_close:_close,_validate:_validate,_unlock:_unlock,_delete:_delete,_revExpand:_revExpand,
     _test:{buildPayload:buildPayload,applyToStore:applyToStore,check:check,clean:clean,ctxs:ctxs,S:S,A:A,PUB:PUB,stable:stable,reqWeeks:reqWeeks,missingFor:missingFor}
   };
