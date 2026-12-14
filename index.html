@@ -4394,6 +4394,7 @@ function downloadDXF(text, filename) {
   }
 
   function exportPdfGo(aff, cl, idx, ready, cv) {
+    const KLBL_EN = { E: "Power", I: "Instrum" }; // (14/12/2026, demande de l'utilisateur) document client en anglais : « Power » au lieu de « Puissance » (l'écran garde KLBL)
     const P = STORE.projects[aff] || {}, inf = P.infos || {};
     const lbl = typeof getAffLabel === "function" ? getAffLabel(aff) : aff;
     const nCli = inf.numeroClient || "";
@@ -4406,7 +4407,7 @@ function downloadDXF(text, filename) {
       return '<header><div class="hl">' + (logo ? '<img src="' + logo + '">' : '') + '<div><div class="t">' + E(title) + '</div><div class="s">' + E(sub || "") + '</div></div></div>' +
         '<div class="hr"><div><b>' + E(aff) + '</b>' + (nCli ? ' · ' + E(nCli) : '') + '</div><div>' + E(lbl) + '</div></div></header>';
     };
-    const kindChips = function (p) { return kindsOfPlate(p).map(function (k) { return '<span class="chip" style="background:' + KCOL[k] + '">' + KLBL[k] + '</span>'; }).join(""); };
+    const kindChips = function (p) { return kindsOfPlate(p).map(function (k) { return '<span class="chip" style="background:' + KCOL[k] + '">' + KLBL_EN[k] + '</span>'; }).join(""); };
     let pages = [], pg = 0;
     // (14/12/2026, demande de l'utilisateur) page 1 = page de garde (A4 portrait, comme le modèle client) ; page 2 = sommaire
     // (seulement « quelle plaque à quelle page ») ; puis les plaques
@@ -4452,7 +4453,7 @@ function downloadDXF(text, filename) {
         ["I", "E"].forEach(function (k) {
           const a = arr.filter(function (s) { return kindOfCable(s.cable) === k; });
           if (!a.length) return;
-          if (kindsOfPlate(p).length > 1) h += '<tr class="grp"><td colspan="5" style="color:' + KCOL[k] + '">' + KLBL[k] + '</td></tr>';
+          if (kindsOfPlate(p).length > 1) h += '<tr class="grp"><td colspan="5" style="color:' + KCOL[k] + '">' + KLBL_EN[k] + '</td></tr>';
           h += a.map(rowHtml).join("");
         });
         return h;
@@ -4465,9 +4466,8 @@ function downloadDXF(text, filename) {
         return '<span><b>' + cnt[id] + ' ×</b> ' + E(peName(id)) + (spares[id] ? ' <em>(' + spares[id] + ' spare)</em>' : '') + '</span>';
       }).join("");
       const first = m.used.slice(0, x.chunks > 1 ? 22 : m.used.length);
-      pages.push('<section class="page">' + head(p.name, skidOfPlate(p) + " · " + kindsOfPlate(p).map(function (k) { return KLBL[k]; }).join(" + ")) +
+      pages.push('<section class="page">' + head(p.name, skidOfPlate(p) + " · " + kindsOfPlate(p).map(function (k) { return KLBL_EN[k]; }).join(" + ")) +
         '<div class="plg"><div class="dw">' + plateSvgDoc(p, m) +
-        '<p style="margin:4px 0 6px;font-size:10.5px;font-style:italic;font-weight:700;color:#B45309;text-align:center">⚠ Dessin estimatif</p>' + // (10/11/2026, demande de l'utilisateur)
         '<div class="dims">' + kindChips(p) + '<span>Plaque ' + E(uxSizeLbl(p)) + ' mm</span></div><div class="bom">' + bom + '</div></div>' +
         '<div class="tb">' + (m.used.length ? '<table class="ct">' + thead + '<tbody>' + groups(first) + '</tbody></table>' : '<p class="empty">Aucun câble raccroché sur cette plaque.</p>') +
         (x.chunks > 1 ? '<p class="cont">Suite page suivante →</p>' : '') + '</div></div></section>');
