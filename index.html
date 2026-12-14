@@ -3072,7 +3072,10 @@ function downloadDXF(text, filename) {
     const fl = all.filter(function (f) { return uxAffMatch(f.k, q); });
     if (!all.length) h += '<div class="pex-hint" style="padding:0 6px">Aucune affaire.</div>';
     else if (!fl.length) h += '<div class="pex-hint" style="padding:0 6px 8px">Aucune affaire trouvée pour « ' + escapeHtml(UX.q) + ' ».</div>';
-    fl.forEach(function (f) {
+    // (14/12/2026, demande de l'utilisateur) affaires archivées rangées tout en bas, dans un groupe replié « 🗄 ARCHIVÉES (n) »
+    // comme le menu des affaires ; déplié pendant une recherche (UX.arch = état du groupe, pas enregistré)
+    const flA = fl.filter(function (f) { return f.k === LOCAL || !roOf(f.k); }), flR = fl.filter(function (f) { return f.k !== LOCAL && roOf(f.k); });
+    const one = function (f) {
       // pendant une recherche, les dossiers trouvés s'ouvrent seuls quand il y en a peu (3 au plus)
       const cur = f.k === folderAff, open = q && fl.length <= 3 ? openFolders[f.k] !== false : (cur ? openFolders[f.k] !== false : !!openFolders[f.k]);
       const ic = f.k === LOCAL ? "📂" : (roOf(f.k) ? "🗄" : "📁");
@@ -3090,7 +3093,13 @@ function downloadDXF(text, filename) {
         h += '</div>';
       }
       h += '</div>';
-    });
+    };
+    flA.forEach(one);
+    if (flR.length) {
+      const ao = !!UX.arch || !!q;
+      h += '<div class="pex-archh" data-act="archgrp"><span class="pex-chev">' + (ao ? '▾' : '▸') + '</span><span>🗄 ARCHIVÉES (' + flR.length + ')</span></div>';
+      if (ao) flR.forEach(one);
+    }
     // carnet de câbles de l'affaire
     if (folderAff && folderAff !== LOCAL) {
       h += '<div class="pex-carnet"><div class="pex-ch"><span>📋</span><b>Carnet de câbles</b></div>';
@@ -3343,6 +3352,7 @@ function downloadDXF(text, filename) {
       '.pex .pex-fold{margin-bottom:6px}',
       '.pex .pex-fh{display:flex;align-items:center;gap:7px;padding:8px;border-radius:10px;cursor:pointer;font-weight:700;color:var(--tx2)}',
       '.pex .pex-fh:hover{background:var(--bg)}.pex .pex-fh.cur{color:var(--tx)}',
+      '.pex .pex-archh{display:flex;align-items:center;gap:7px;margin-top:10px;padding:8px;border-top:1px solid var(--bd);cursor:pointer;font-size:11.5px;font-weight:800;letter-spacing:.4px;color:#5B7576}.pex .pex-archh:hover{background:var(--bg);border-radius:10px}',
       '.pex .pex-chev{width:12px;color:var(--tx3);font-size:11px;flex-shrink:0}',
       '.pex .pex-nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pex .pex-nm .pex-lb{font-weight:600;color:var(--tx3)}',
       '.pex .pex-n{font-size:11px;font-weight:800;background:#EAF2F2;color:var(--tx3);border-radius:10px;padding:1px 7px;flex-shrink:0}',
@@ -3533,6 +3543,7 @@ function downloadDXF(text, filename) {
         uxCloseMenus(); if (m && !on) m.classList.add("on");
         return;
       }
+      case "archgrp": UX.arch = !UX.arch; paint(); return;
       case "folder":
         if (k === folderAff) { openFolders[k] = openFolders[k] === false; saveState(false); paint(); return; }
         folderAff = k; openFolders[k] = true; activeId = (peek(k)[0] || {}).id || null; moveOpen = false; UX.sel = null;
@@ -4415,7 +4426,7 @@ function downloadDXF(text, filename) {
     let pn = 3; // 1 = garde, 2 = sommaire (plus de page de contrôle depuis le 14/12/2026)
     // (14/12/2026, demande de l'utilisateur : « grossis le sommaire, fais-le plus joli ») : une ligne par plaque
     // (n°, nom en gros, skid · contenu · taille, pointillés, page dans une pastille) ; serré au-delà de 8 plaques.
-    const nP = ready.length; let sum = '<div class="toc' + (nP > 7 ? (nP > 10 ? (nP > 14 ? (nP > 28 ? ' c3 two' : nP > 20 ? ' c2 two' : ' c two') : ' c2') : ' c') : '') + '"><div class="toc-t"><span>Plaque</span><span>Page</span></div>';
+    const nP = ready.length; let sum = '<div class="toc' + (nP > 7 ? (nP > 10 ? (nP > 14 ? (nP > 28 ? ' c3 two' : nP > 20 ? ' c2 two' : ' c two') : ' c2') : ' c') : '') + '"><div class="toc-t"><span>Plate</span><span>Page</span></div>';
     ready.forEach(function (p, i) {
       const m = plateMap(p, idx), chunks = Math.max(1, Math.ceil(Math.max(0, m.used.length - 22) / 30) + 1);
       plPages.push({ p: p, m: m, page: pn, chunks: m.used.length > 22 ? chunks : 1 });
@@ -4435,8 +4446,8 @@ function downloadDXF(text, filename) {
       '<table class="cvi"><tr><th>PROJECT:</th><td>' + E(cv.project) + '</td></tr><tr><th>COMPANY:</th><td>' + E(cv.company) + '</td></tr><tr><th>PROJECT No.:</th><td>' + E(cv.projNo) + '</td></tr><tr><th>DOC. No.:</th><td class="b">' + E(cv.docNo) + '</td></tr></table>' +
       '<table class="cvr"><tr><th rowspan="2">REVISION N°</th><th rowspan="2">ISSUE DATE</th><th rowspan="2">REVISION NOTE</th><th colspan="3" class="e"></th></tr><tr><th>PREPARED</th><th>REVIEWED</th><th>APPROVED</th></tr>' +
       shown.map(function (r) { return '<tr><td>' + E(r.r || "") + '</td><td>' + E(r.d || "") + '</td><td class="b">' + E(r.n || "") + '</td><td>' + E(r.p || "") + '</td><td>' + E(r.v || "") + '</td><td>' + E(r.a || "") + '</td></tr>'; }).join("") + '</table></section>');
-    pages.push('<section class="page">' + head("Sommaire", cv.docNo ? cv.docNo : "Plaques presse-étoupes") + sum +
-      '<div class="src">Carnet de câbles : ' + E(cl.name) + ' · édité le ' + today + '</div></section>');
+    pages.push('<section class="page">' + head("Contents", cv.docNo ? cv.docNo : "Cable gland plates") + sum +
+      '<div class="src">Cable list: ' + E(cl.name) + ' · issued on ' + today + '</div></section>');
     // (14/12/2026, demande de l'utilisateur : « elle sert pas ») plus de page « Contrôle des câbles interco » dans le PDF
     // une page par plaque (+ suite si beaucoup de câbles)
     plPages.forEach(function (x) {
@@ -4444,10 +4455,10 @@ function downloadDXF(text, filename) {
       const rowHtml = function (s) {
         const c = s.cable, k = kindOfCable(c), oe = otherEnd(c, s.dir);
         const cp = wantPe(c), diff = cp && cp !== s.sizeId;
-        return '<tr><td class="n"><span class="num" style="background:' + KCOL[k] + '">' + s.n + '</span></td><td style="white-space:nowrap">' + E(peName(s.sizeId)) + (s.nIn > 1 ? ' <small style="color:#3D5F86;font-weight:700">×' + s.nIn + ' regroupés</small>' : '') + (diff ? ' <small style="color:#B45309">(carnet ' + E(peName(cp)) + ')</small>' : '') + '</td><td><b>' + E(c.t) + '</b></td><td>' + E(c.ty) + '</td><td>' + E(c.sec) + '</td></tr>';
+        return '<tr><td class="n"><span class="num" style="background:' + KCOL[k] + '">' + s.n + '</span></td><td style="white-space:nowrap">' + E(peName(s.sizeId)) + (s.nIn > 1 ? ' <small style="color:#3D5F86;font-weight:700">×' + s.nIn + ' grouped</small>' : '') + (diff ? ' <small style="color:#B45309">(cable list ' + E(peName(cp)) + ')</small>' : '') + '</td><td><b>' + E(c.t) + '</b></td><td>' + E(c.ty) + '</td><td>' + E(c.sec) + '</td></tr>';
       };
       // (10/11/2026, demande de l'utilisateur) plus de colonne « Vers / depuis » sur la page d'une plaque (le sens reste sur la page de contrôle)
-      const thead = '<thead><tr><th>N°</th><th>PE</th><th>Repère</th><th>Type</th><th>Section</th></tr></thead>';
+      const thead = '<thead><tr><th>No.</th><th>Gland</th><th>Tag</th><th>Type</th><th>Section</th></tr></thead>';
       const groups = function (arr) {
         let h = "";
         ["I", "E"].forEach(function (k) {
@@ -4463,22 +4474,22 @@ function downloadDXF(text, filename) {
       const cnt = {};
       m.slots.forEach(function (s) { cnt[s.sizeId] = (cnt[s.sizeId] || 0) + 1; });
       const bom = Object.keys(cnt).sort(function (a, b) { return diamOf(a) - diamOf(b); }).map(function (id) {
-        return '<span><b>' + cnt[id] + ' ×</b> ' + E(peName(id)) + (spares[id] ? ' <em>(' + spares[id] + ' spare)</em>' : '') + '</span>';
+        return '<span><b>' + cnt[id] + ' ×</b> ' + E(peName(id)) + (spares[id] ? ' <em>(' + spares[id] + (spares[id] > 1 ? ' spares)' : ' spare)') + '</em>' : '') + '</span>';
       }).join("");
       const first = m.used.slice(0, x.chunks > 1 ? 22 : m.used.length);
       pages.push('<section class="page">' + head(p.name, skidOfPlate(p) + " · " + kindsOfPlate(p).map(function (k) { return KLBL_EN[k]; }).join(" + ")) +
         '<div class="plg"><div class="dw">' + plateSvgDoc(p, m) +
-        '<div class="dims">' + kindChips(p) + '<span>Plaque ' + E(uxSizeLbl(p)) + ' mm</span></div><div class="bom">' + bom + '</div></div>' +
-        '<div class="tb">' + (m.used.length ? '<table class="ct">' + thead + '<tbody>' + groups(first) + '</tbody></table>' : '<p class="empty">Aucun câble raccroché sur cette plaque.</p>') +
-        (x.chunks > 1 ? '<p class="cont">Suite page suivante →</p>' : '') + '</div></div></section>');
+        '<div class="dims">' + kindChips(p) + '<span>Plate ' + E(uxSizeLbl(p)) + ' mm</span></div><div class="bom">' + bom + '</div></div>' +
+        '<div class="tb">' + (m.used.length ? '<table class="ct">' + thead + '<tbody>' + groups(first) + '</tbody></table>' : '<p class="empty">No cable assigned to this plate.</p>') +
+        (x.chunks > 1 ? '<p class="cont">Continued on next page →</p>' : '') + '</div></div></section>');
       for (let ci = 1; ci < x.chunks; ci++) {
         const part = m.used.slice(22 + (ci - 1) * 30, 22 + ci * 30);
-        pages.push('<section class="page">' + head(p.name + " (suite)", skidOfPlate(p)) + '<table class="ct wide">' + thead + '<tbody>' + groups(part) + '</tbody></table></section>');
+        pages.push('<section class="page">' + head(p.name + " (continued)", skidOfPlate(p)) + '<table class="ct wide">' + thead + '<tbody>' + groups(part) + '</tbody></table></section>');
       }
     });
     const total = pages.length;
     const pdfName = String((cv.docNo || aff) + "_Plaques_PE").replace(/[\\/:*?"<>|\s]+/g, "_") + ".pdf";
-    pages = pages.map(function (h, i) { h = h.replace(/^<section /, '<section id="pg' + (i + 1) + '" '); return h.replace(/<\/section>$/, i === 0 ? '<footer class="cvf">Page 1 sur ' + total + '</footer></section>' : '<footer><span>' + E(cv.docNo || aff) + ' — ' + E(cv.title) + (cur.r ? ' — Rev ' + E(cur.r) : '') + '</span><span>Page ' + (i + 1) + ' sur ' + total + '</span></footer></section>'); });
+    pages = pages.map(function (h, i) { h = h.replace(/^<section /, '<section id="pg' + (i + 1) + '" '); return h.replace(/<\/section>$/, i === 0 ? '<footer class="cvf">Page 1 of ' + total + '</footer></section>' : '<footer><span>' + E(cv.docNo || aff) + ' — ' + E(cv.title) + (cur.r ? ' — Rev ' + E(cur.r) : '') + '</span><span>Page ' + (i + 1) + ' of ' + total + '</span></footer></section>'); });
     const css = '@page{size:A4 landscape;margin:0}*{box-sizing:border-box}body{margin:0;background:#DCE7E7;font-family:"Segoe UI",Arial,sans-serif;color:#0F2A2C}' +
       '.bar{position:sticky;top:0;z-index:5;background:#0B3B3E;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;font-size:13px}.bar button{background:#fff;color:#0B3B3E;border:0;border-radius:8px;padding:8px 14px;font-weight:800;cursor:pointer;font:inherit;font-weight:800}.bar button.sec{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.45)}.bar button:disabled{opacity:.6;cursor:wait}.bar .sp{flex:1}.bar small{opacity:.75}' +
       '.page{width:297mm;height:210mm;margin:10mm auto;background:#fff;padding:11mm 13mm 14mm;position:relative;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.12);page-break-after:always;break-after:page}' +
@@ -4511,7 +4522,7 @@ function downloadDXF(text, filename) {
       '.toc.two{width:265mm;column-count:2;column-gap:10mm}.toc.two .toc-t{column-span:all}.toc.two .toc-r{break-inside:avoid}.toc.c2 .toc-r{padding:.9mm 3mm}.toc.c2 .toc-n{font-size:13.5px}.toc.c2 .toc-s{font-size:9.5px;margin-top:.3mm}.toc.c2 .toc-i,.toc.c2 .toc-p{height:6.5mm;min-width:6.5mm;font-size:11px}.toc.c2 .toc-i{width:6.5mm}' +
       '.ckh .na{color:#5B7576;font-weight:700;margin-left:auto;font-style:italic}tr.oth td{color:#45605F}tr.oth small{color:#8EA3A4}' +
       '@media print{body{background:#fff}.bar{display:none}.page{margin:0;box-shadow:none}}';
-    const html = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + E(aff) + ' - Plaques presse-etoupes</title><style>' + css + '</style></head><body>' +
+    const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + E(aff) + ' - Cable gland plates</title><style>' + css + '</style></head><body>' +
       '<div class="bar"><b>Plaques presse-étoupes — ' + E(aff) + '</b><span style="opacity:.7">' + total + ' pages · A4 (page de garde en portrait, plaques en paysage)</span><span class="sp"></span><small id="pe-st"></small>' +
       '<button id="pe-print" title="Ouvre le PDF : la page de garde en portrait, les plaques en paysage, chacune à sa taille">🖨 Imprimer</button><button id="pe-dl" class="sec">⬇ Télécharger le PDF</button></div>' + pages.join("") +
       '<scr' + 'ipt>window.__PE_NAME=' + JSON.stringify(pdfName) + ';(' + _pePdfDocScript.toString() + ')();</scr' + 'ipt></body></html>';
