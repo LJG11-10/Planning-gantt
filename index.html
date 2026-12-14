@@ -6690,6 +6690,12 @@ function saveGlobalPerson(origNm, newNm, type, habsArr, service, email){
     // copie locale GP_KEY) faisait revenir l'ancienne fiche → la personne apparaissait en double.
     STORE._deletedPersons[k]=Date.now();
   });
+  // (14/12/2026) renommage : l'identifiant QR code (table qr_accounts) suit le nouveau nom (fonction SQL qr_rename_account,
+  // script qr_rattacher_supabase.sql). Sans compte sous l'ancien nom → 'unknown', rien à faire. Erreur → seulement la console.
+  if(_mv.length&&window.supa){_mv.forEach(function(k){try{window.supa.rpc('qr_rename_account',{p_old:k,p_new:newNm}).then(function(r){
+    if(r&&r.error)console.warn('QR : identifiant non déplacé ('+k+' → '+newNm+') :',r.error.message||r.error);
+    else if(r&&r.data==='ok'&&typeof showToast==='function')showToast('Identifiant QR code déplacé sur '+newNm);
+  },function(e){console.warn('QR : identifiant non déplacé',e);});}catch(e){}});}
   // (01/12/2026, demande de l'utilisateur) personne NOUVELLE (ou remise après suppression) : présente dans le Planning
   // réunion / les feuilles d'heure seulement à partir de la semaine en cours ; masquée avant (wpIsHidden, `since`),
   // sauf les semaines où elle a déjà des cases dans le Planning réunion.
@@ -26606,10 +26612,23 @@ window.QRFeuille=(function(){
                     :'<button type="button" onclick="QRFeuille._idActiveO('+i+',true)" style="'+btnSt(false)+';color:#15803D" title="Même identifiant et même mot de passe qu’avant">✓ Réactiver</button> ')
         +'<button type="button" onclick="QRFeuille._idDel('+i+')" style="'+btnSt(false)+';color:#B91C1C" title="Supprime l’identifiant : il faudra en générer un nouveau">🗑 Supprimer</button>':'')+'</td></tr>';};
     var oArc=A.orph.filter(isArch),oGone=A.orph.filter(function(a){return !isArch(a);});
+    // (14/12/2026, demande de l'utilisateur : nom de famille corrigé → la personne apparaissait 2 fois)
+    // « ↪ Rattacher à » : l'identifiant passe sur une personne de la liste qui n'en a pas (le nom le plus proche est proposé)
+    var noAcc=all.filter(function(n){return !accOf(n);});
+    var relinkHtml=function(a){
+      if(!ed||!noAcc.length)return '';
+      var i=A.orph.indexOf(a),best='',bs=0;
+      noAcc.forEach(function(n){var s=_nmSim(a.person,n);if(s>bs){bs=s;best=n;}});
+      if(bs<0.45)best='';
+      return '<div style="display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:6px"><span style="font-size:11.5px;color:#5B7576">Même personne, nom corrigé ?</span>'
+        +'<select id="qrs-rl-'+i+'" class="qrf-in" style="max-width:220px;padding:5px 8px;font-size:12.5px"><option value="">— Choisir le bon nom —</option>'
+        +noAcc.map(function(n){return '<option value="'+esc(n)+'"'+(n===best?' selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>'
+        +'<button type="button" onclick="QRFeuille._idRelink('+i+')" style="'+btnSt(true)+'" title="Même identifiant et même mot de passe, sur le bon nom">↪ Rattacher</button></div>';
+    };
     if(oGone.length){
       h+='<div class="qrf-card"><div style="font-size:14px;font-weight:900;margin-bottom:4px">Identifiants de personnes qui ne sont plus dans l’annuaire (catégorie Chantier)</div>'
-        +'<div style="font-size:12px;color:#5B7576;margin-bottom:8px">Renommées, supprimées ou changées de catégorie. Vous pouvez les désactiver ou les supprimer.</div>'
-        +'<table class="qrs-tbl"><tbody>'+oGone.map(rowO).join('')+'</tbody></table></div>';
+        +'<div style="font-size:12px;color:#5B7576;margin-bottom:8px">Renommées, supprimées ou changées de catégorie. Si la personne a été <b>renommée</b> (nom mal écrit corrigé…), choisissez son nouveau nom puis <b>↪ Rattacher</b> : elle garde son identifiant et son mot de passe. Sinon, vous pouvez la désactiver ou la supprimer.</div>'
+        +'<table class="qrs-tbl"><tbody>'+oGone.map(function(a){return rowO(a).replace(/<\/td><\/tr>$/,relinkHtml(a)+'</td></tr>');}).join('')+'</tbody></table></div>';
     }
     if(oArc.length){
       h+='<div class="qrf-card"><div style="font-size:14px;font-weight:900;margin-bottom:4px">🗄 Personnes archivées ('+oArc.length+')</div>'
@@ -26638,6 +26657,27 @@ window.QRFeuille=(function(){
       await loadAccounts();
       showCred(nm,login,pin,!a);
     }catch(e){A.busy=false;alert(errMsg(e).replace(/<[^>]+>/g,''));}
+  }
+  // ressemblance de deux noms (0 à 1) : paires de lettres communes, sans accents / casse / ordre prénom-nom
+  function _nmSim(a,b){
+    var n=function(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z]+/g,' ').trim().split(' ').sort().join(' ');};
+    var bg=function(s){var o={},c=0;for(var k=0;k<s.length-1;k++){var g=s.substr(k,2);if(g.indexOf(' ')<0){o[g]=(o[g]||0)+1;c++;}}return {o:o,c:c};};
+    var x=bg(n(a)),y=bg(n(b)),m=0;if(!x.c||!y.c)return 0;
+    Object.keys(x.o).forEach(function(g){if(y.o[g])m+=Math.min(x.o[g],y.o[g]);});
+    return 2*m/(x.c+y.c);
+  }
+  async function _idRelink(i){
+    var a=A.orph&&A.orph[i];if(!a||!canEdit())return;
+    var sel=document.getElementById('qrs-rl-'+i),nw=sel&&sel.value;
+    if(!nw){alert('Choisissez d’abord le bon nom dans la liste.');return;}
+    if(!confirm('Rattacher l’identifiant « '+a.login+' » à '+nw+' ?\n\nAncien nom : '+a.person+'\n\n'+nw+' garde le même identifiant et le même mot de passe. Ses feuilles déjà envoyées par QR code suivent.'))return;
+    try{
+      var r=await window.supa.rpc('qr_rename_account',{p_old:a.person,p_new:nw});
+      if(r.error){var m=String(r.error.message||r.error);if(/qr_rename_account|function|schema cache/i.test(m))throw new Error('Il manque une fonction sur le serveur : lancez une fois le script « qr_rattacher_supabase.sql » dans Supabase (SQL Editor).');throw r.error;}
+      if(r.data!=='ok')throw new Error(r.data==='taken'?nw+' a déjà un identifiant.':r.data==='forbidden'?'Votre adresse n’est pas reconnue comme personnel (table des rôles).':'refusé ('+r.data+')');
+    }catch(e){alert(errMsg(e).replace(/<[^>]+>/g,''));return;}
+    await loadAccounts();
+    try{if(typeof loadSubs==='function')loadSubs();}catch(x){}
   }
   function _idActiveO(i,on){var a=A.orph&&A.orph[i];if(a)return _idActive(-1,on,a.person);} // identifiant d'une personne archivée / plus dans l'annuaire
   async function _idActive(i,on,nmX){
@@ -27014,7 +27054,7 @@ window.QRFeuille=(function(){
     _set:_set,_tog:_tog,_veh:_veh,_addLine:_addLine,_delLine:_delLine,_lineAff:_lineAff,_line:_line,_lineSb:_lineSb,_copyDay:_copyDay,_ferOpen:_ferOpen,
     _pubLogin:_pubLogin,_pubLogout:_pubLogout,_pubEnd:_pubEnd,_pubWeek:_pubWeek,_pubWeeks:chooseWeek,_pubDays:_pubDays,_pubDay:_pubDay,_pubRecap:_pubRecap,_pubSend:_pubSend,
     _tab:_tab,_pubNow:_pubNow,_print:_print,_copy:_copy,
-    _idFilter:_idFilter,_idReload:_idReload,_idGen:_idGen,_idActive:_idActive,_idActiveO:_idActiveO,_idDel:_idDel,_credCopy:_credCopy,_credPrint:_credPrint,
+    _idFilter:_idFilter,_idReload:_idReload,_idGen:_idGen,_idActive:_idActive,_idActiveO:_idActiveO,_idRelink:_idRelink,_idDel:_idDel,_credCopy:_credCopy,_credPrint:_credPrint,
     _reload:_reload,_wtog:_wtog,_open:_open,_close:_close,_validate:_validate,_unlock:_unlock,_delete:_delete,_revExpand:_revExpand,
     _test:{buildPayload:buildPayload,applyToStore:applyToStore,check:check,clean:clean,ctxs:ctxs,S:S,A:A,PUB:PUB,stable:stable,reqWeeks:reqWeeks,missingFor:missingFor}
   };
