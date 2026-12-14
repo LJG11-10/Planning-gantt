@@ -3266,14 +3266,31 @@ function downloadDXF(text, filename) {
       const onSkid = {};
       plates.forEach(function (q) { if (skidOfPlate(q) === S) plateMap(q, cabIndex(x.cl)).used.forEach(function (u) { onSkid[u.cable.t] = true; }); });
       const free = elig.filter(function (c) { return !onSkid[c.t]; });
-      const room = m.slots.filter(function (s) { if (!s.cable) return true; const g = grpOf(s.cable); return g && s.sizeId === g.pe && s.cables.length < g.max; });
+      // (14/12/2026) PE de la plaque dans l'ordre de lecture (rangée / place) : la PE survolée dans la liste est surlignée sur le dessin
+      const pos = {};
+      readOrder(p).forEach(function (s, j) { pos[s.i] = { row: s.row, col: s.col, o: j }; });
+      const room = m.slots.filter(function (s) { if (!s.cable) return true; const g = grpOf(s.cable); return g && s.sizeId === g.pe && s.cables.length < g.max; })
+        .sort(function (a, b) { return pos[a.i].o - pos[b.i].o; });
+      if (!ro && plateHasGaps(p)) b += '<div class="pex-res wa" style="margin-top:10px">Des presse-étoupes vides se trouvent entre des presse-étoupes câblés. <button class="pex-btn pex-xs" data-act="compact" title="Chaque câble passe sur la 1re PE libre de sa taille, de haut en bas et de gauche à droite ; les n° gardent leur ordre">↺ Ranger les câbles à la suite</button></div>';
       if (!ro && room.length && free.length) {
+        const hc = free.some(function (c) { return c.t === UX.hookC; }) ? UX.hookC : free[0].t;
+        const chosen = room.find(function (s) { return s.i === UX.sel; });
+        const bySize = {}, sizes = [];
+        room.forEach(function (s) { const g = s.sizeId + (p.content === "both" ? "|" + s.kind : ""); if (!bySize[g]) { bySize[g] = []; sizes.push(g); } bySize[g].push(s); });
         b += '<div class="pex-hook"><label class="pex-fl">RACCROCHER À LA MAIN</label><select class="pex-in" id="pex-hook-c">' + free.map(function (c) {
           const w = wantPe(c);
-          return '<option value="' + escapeHtml(c.t) + '">' + escapeHtml(c.t + " · " + KLBL[kindOfCable(c)] + " (" + (w ? peName(w) : "PE ?") + (grpOf(c) ? " regroupé" : "") + ")") + '</option>';
-        }).join("") + '</select><div style="display:flex;gap:6px;margin-top:6px"><select class="pex-in" id="pex-hook-s">' + room.map(function (s) {
-          return '<option value="' + escapeHtml(s.key) + '" data-k="' + s.kind + '">' + escapeHtml(peName(s.sizeId) + (s.cable ? " n° " + s.n + " (" + s.cables.length + "/" + grpOf(s.cable).max + ")" : " libre") + (p.content === "both" ? " · " + KLBL[s.kind] : "")) + '</option>';
-        }).join("") + '</select><button class="pex-btn" data-act="hookok">OK</button></div></div>';
+          return '<option value="' + escapeHtml(c.t) + '"' + (c.t === hc ? ' selected' : '') + '>' + escapeHtml(c.t + " · " + KLBL[kindOfCable(c)] + " (" + (w ? peName(w) : "PE ?") + (grpOf(c) ? " regroupé" : "") + ")") + '</option>';
+        }).join("") + '</select>' +
+          '<div class="pex-hint" style="margin:8px 0 4px">Survolez une PE ci-dessous : elle s’allume en rouge sur le dessin. Cliquez pour la choisir (ou cliquez-la directement sur le dessin).</div>';
+        sizes.forEach(function (g) {
+          const ls = bySize[g], s0 = ls[0];
+          b += '<div class="pex-pkg"><span class="pex-pkh">' + escapeHtml(peName(s0.sizeId)) + (p.content === "both" ? ' · ' + escapeHtml(KLBL[s0.kind]) : '') + '</span>' + ls.map(function (s) {
+            const q = pos[s.i], tip = peName(s.sizeId) + ' · ' + posLbl(q) + (s.cable ? ' · n° ' + s.n + ' (' + s.cables.length + '/' + grpOf(s.cable).max + ' câbles)' : ' · libre');
+            return '<button class="pex-pk' + (s.i === UX.sel ? ' on' : '') + '" data-act="hookpick" data-i="' + s.i + '" title="' + escapeHtml(tip) + '">R' + q.row + '·' + q.col + (s.cable ? ' <small>n° ' + s.n + ' ' + s.cables.length + '/' + grpOf(s.cable).max + '</small>' : '') + '</button>';
+          }).join('') + '</div>';
+        });
+        b += '<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span class="pex-hint" style="flex:1">' + (chosen ? 'PE choisie : <b>' + escapeHtml(peName(chosen.sizeId)) + '</b> · ' + escapeHtml(posLbl(pos[chosen.i])) : 'Aucune PE choisie') + '</span>' +
+          '<button class="pex-btn pri" data-act="hookok"' + (chosen ? '' : ' disabled') + '>Raccrocher</button></div></div>';
       }
     }
     h += uxStep(4, 'Câbles', sub, cst, b);
@@ -3356,6 +3373,13 @@ function downloadDXF(text, filename) {
       '.pex .pex-stage svg{display:block;max-width:none;margin:auto;touch-action:none}',
       '.pex .pex-pe{cursor:grab}.pex .pex-pe.drag{cursor:grabbing}.pex .pex-fs .pex-pe,.pex .pex-ro .pex-pe{cursor:pointer}',
       '.pex .pex-pe.drag circle.pex-o{stroke:#16A34A}.pex .pex-pe.bad circle.pex-o{stroke:#C8202F !important}',
+      '.pex .pex-pe.sel circle.pex-o{stroke:#C8202F !important;stroke-dasharray:none !important;stroke-width:2.6px}',
+      '.pex .pex-pe.hl circle.pex-o{stroke:#C8202F !important;stroke-dasharray:none !important;stroke-width:3.4px;fill:#C8202F !important;fill-opacity:.22 !important;animation:pexhl .9s ease-in-out infinite}',
+      '@keyframes pexhl{50%{stroke-opacity:.35}}',
+      '.pex .pex-pkg{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:5px}.pex .pex-pkh{font-size:11px;font-weight:800;color:var(--tx2,#3F5B5C);min-width:58px}',
+      '.pex .pex-pk{border:1px solid #C3D5D5;background:#fff;border-radius:6px;padding:3px 7px;font:inherit;font-size:11.5px;font-weight:700;color:#2F4B4C;cursor:pointer}',
+      '.pex .pex-pk small{font-weight:600;color:#7C9394;font-size:10px}.pex .pex-pk:hover,.pex .pex-pk:focus{border-color:#C8202F;color:#C8202F;outline:none}',
+      '.pex .pex-pk.on{background:#C8202F;border-color:#C8202F;color:#fff}.pex .pex-pk.on small{color:#fff}',
       '.pex .pex-status{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--bd);border-radius:12px;padding:10px 14px;font-size:13px}',
       '.pex .pex-status.ok{border-color:#BBE5C8;background:#F3FBF5}.pex .pex-status.wa{border-color:#F6D99B;background:#FFFBEF}.pex .pex-status.er{border-color:#F7C2C2;background:#FFF5F5}',
       '.pex .pex-ic{font-size:17px}.pex .pex-sp{margin-left:auto}',
@@ -3470,6 +3494,16 @@ function downloadDXF(text, filename) {
     container.addEventListener("input", uxOnInput);
     container.addEventListener("change", uxOnChange);
     container.addEventListener("keydown", function (ev) { if (ev.target && ev.target.id === "pex-aff-q" && ev.key === "Escape") { ev.stopPropagation(); if (UX.q) uxAffQ(""); else ev.target.blur(); return; } if (ev.key === "Enter" && ev.target && ev.target.classList && (ev.target.classList.contains("pex-nin") || ev.target.classList.contains("pex-qin") || ev.target.classList.contains("pex-spin") || /^pex-(cw|ch|gap|skid)$/.test(ev.target.id))) ev.target.blur(); });
+    // (14/12/2026) survol (ou focus clavier) d'une PE dans « Raccrocher à la main » → cette PE s'allume sur le dessin
+    const hl = function (ev, on) {
+      const b = ev.target && ev.target.closest && ev.target.closest(".pex-pk"); if (!b) return;
+      const g = container.querySelector('#pex-svg .pex-pe[data-i="' + b.getAttribute("data-i") + '"]');
+      if (g) g.classList.toggle("hl", on);
+    };
+    container.addEventListener("mouseover", function (ev) { hl(ev, true); });
+    container.addEventListener("mouseout", function (ev) { hl(ev, false); });
+    container.addEventListener("focusin", function (ev) { hl(ev, true); });
+    container.addEventListener("focusout", function (ev) { hl(ev, false); });
     container.addEventListener("pointerdown", uxPDown);
     container.addEventListener("pointermove", uxPMove);
     container.addEventListener("pointerup", uxPUp);
@@ -3488,7 +3522,7 @@ function downloadDXF(text, filename) {
     const a = t.getAttribute("data-act"), container = document.getElementById(containerId);
     const p = plates[activeIndex], ro = folderAff ? roOf(folderAff) : true;
     const k = t.getAttribute("data-k"), id = t.getAttribute("data-id");
-    const EDIT = { add: 1, size: 1, gapfix: 1, content: 1, qty: 1, spare: 1, rmsize: 1, addsize: 1, calc: 1, reset: 1, swap: 1, rename: 1, dup: 1, move: 1, "move-ok": 1, del: 1, cabimp: 1, pending: 1, unhook: 1, numauto: 1, hookok: 1 };
+    const EDIT = { add: 1, size: 1, gapfix: 1, content: 1, qty: 1, spare: 1, rmsize: 1, addsize: 1, calc: 1, reset: 1, swap: 1, rename: 1, dup: 1, move: 1, "move-ok": 1, del: 1, cabimp: 1, pending: 1, unhook: 1, numauto: 1, hookok: 1, compact: 1 };
     if (EDIT[a] && ro) return;
     if (a !== "menu") uxCloseMenus();
     switch (a) {
@@ -3542,7 +3576,9 @@ function downloadDXF(text, filename) {
       case "addsize": uxItems(p, k).push({ sizeId: id, qty: 1, bonus: t.getAttribute("data-b") === "1" }); uxTouch(p); return;
       case "calc": case "reset": {
         if (a === "calc" && p.result && p.result.ok && p.result.manual && !confirm("Le rangement automatique va annuler les déplacements faits à la main. Continuer ?")) return;
+        const grp0 = plateGroups(p); // câbles déjà raccrochés, dans l'ordre de leurs n° (avant le nouveau rangement)
         calculatePlate(p);
+        if (grp0.length) compactPlate(p, grp0); // (14/12/2026) remis à la suite, sans trou, dans le nouveau rangement
         if (cabList(folderAff)) autoAssign(folderAff); // câbles du carnet raccrochés aux nouvelles PE
         UX.sel = null;
         if (p.result && p.result.ok) {
@@ -3613,16 +3649,23 @@ function downloadDXF(text, filename) {
         saveState(); paint(); return;
       }
       case "numauto": p.order = []; saveState(); paint(); return;
+      case "hookpick": UX.sel = +t.getAttribute("data-i"); paint(); return;
+      case "compact": {
+        if (compactPlate(p, plateGroups(p))) { if (cabList(folderAff)) autoAssign(folderAff); saveState(); uxToast("✓ Câbles rangés à la suite"); }
+        paint(); return;
+      }
       case "hookok": {
-        const tg = document.getElementById("pex-hook-c").value, ss = document.getElementById("pex-hook-s");
-        const key = ss.value, sk = ss.options[ss.selectedIndex] && ss.options[ss.selectedIndex].getAttribute("data-k");
+        const tg = document.getElementById("pex-hook-c").value;
+        const slot0 = slotsOf(p).find(function (s) { return s.i === UX.sel; });
+        if (!slot0) { alert("Choisissez d'abord la PE : survolez la liste pour la voir sur le dessin, puis cliquez-la."); return; }
+        const key = slot0.key, sk = slot0.kind;
         const idx = cabIndex(cabList(folderAff)), c = idx[tg]; if (!c || !key) return;
         if (sk && sk !== kindOfCable(c)) { alert("« " + tg + " » est un câble " + KLBL[kindOfCable(c)].toLowerCase() + " : choisissez un presse-étoupe du côté " + KLBL[kindOfCable(c)] + "."); return; }
         p.cab = p.cab || {};
         const slot = slotsOf(p).find(function (s) { return s.key === key; });
         if (!slot || !canAdd(p.cab, slot, c, idx)) { alert("Ce presse-étoupe contient déjà un câble : seuls les câbles " + GROUPS.map(function (g) { return g.id; }).join(", ") + " se regroupent (" + GROUPS.map(function (g) { return g.max + " max en " + peName(g.pe); }).join(", ") + ")."); return; }
         setTags(p.cab, key, tagsAt(p.cab, key).concat([tg]));
-        saveState(); paint(); return;
+        UX.sel = null; UX.hookC = null; saveState(); paint(); return;
       }
     }
   }
@@ -3650,6 +3693,7 @@ function downloadDXF(text, filename) {
   function uxOnChange(ev) {
     const el = ev.target, p = plates[activeIndex];
     if (el.id === "pex-cab-file") { const f = el.files && el.files[0]; if (f) importCarnet(f); return; }
+    if (el.id === "pex-hook-c") { UX.hookC = el.value; return; }
     if (!p || roOf(folderAff)) return;
     if (el.id === "pex-name") { if (!p.skid && cabList(folderAff)) { autoAssign(folderAff); uxSoon(); } return; } // skid lu dans le nom
     if (el.id === "pex-cw") { p.customWidth = parseFloat(el.value || "0"); uxTouch(p); return; }
@@ -3831,6 +3875,19 @@ function downloadDXF(text, filename) {
       return { i: i, key: pl.sizeId + "#" + cnt[pl.sizeId], kind: kind, sizeId: pl.sizeId, x: pl.x, y: pl.y };
     });
   }
+  // (14/12/2026, demande de l'utilisateur : « pourquoi des espaces entre ceux qui ont des câbles ») PE dans l'ORDRE DE LECTURE
+  // (côté gauche d'abord sur « Les deux », puis rangées de haut en bas, puis de gauche à droite) : c'est l'ordre de remplissage.
+  // Chaque PE reçoit aussi row / col = rangée (1 = en haut) et place dans la rangée (1 = à gauche), pour les libellés.
+  function readOrder(p) {
+    const sl = slotsOf(p); if (!sl.length) return sl;
+    const lk = leftKindOf(p.result), both = p.content === "both";
+    const side = function (k) { return both ? (k === lk ? 0 : 1) : 0; };
+    const byY = sl.slice().sort(function (a, b) { return (b.y - a.y) || (a.x - b.x); }), rows = [];
+    byY.forEach(function (s) { const last = rows[rows.length - 1]; if (last && Math.abs(last.y - s.y) <= 5) last.items.push(s); else rows.push({ y: s.y, items: [s] }); });
+    rows.forEach(function (r, ri) { r.items.sort(function (a, b) { return a.x - b.x; }).forEach(function (s, j) { s.row = ri + 1; s.col = j + 1; }); });
+    return sl.sort(function (a, b) { return side(a.kind) - side(b.kind) || a.row - b.row || a.col - b.col; });
+  }
+  function posLbl(s) { return "rangée " + s.row + ", " + s.col + (s.col === 1 ? "re" : "e") + " en partant de la gauche"; }
   // (09/11/2026, demande de l'utilisateur) câbles REGROUPÉS dans une même PE : réseau 6XV1840-2AH10 = 4 maximum par ISO 32
   // (quelle que soit la taille écrite dans le carnet, quelle que soit leur destination).
   const GROUPS = [{ id: "6XV1840", re: /6XV1840-?2AH10/i, pe: "ISO32", max: 4 }];
@@ -3930,7 +3987,7 @@ function downloadDXF(text, filename) {
             const p = plS[pi];
             if (kindsOfPlate(p).indexOf(k) < 0) continue;
             const cab = p.cab || {};
-            const s = slotsOf(p).find(function (s) { return s.sizeId === want && (tagsAt(cab, s.key).length > 0) === partial && canAdd(cab, s, c, idx); });
+            const s = readOrder(p).find(function (s) { return s.sizeId === want && (tagsAt(cab, s.key).length > 0) === partial && canAdd(cab, s, c, idx); });
             if (s) target = { p: p, s: s };
           }
         });
@@ -3943,6 +4000,35 @@ function downloadDXF(text, filename) {
     });
     if (changed) saveState();
     return { pending: pending, skids: skids };
+  }
+  // (14/12/2026) Ranger les câbles d'une plaque sans trou : chaque PE avec câble(s) (dans l'ordre de ses n°) passe sur la 1re PE
+  // libre de même taille et même côté, dans l'ordre de lecture. Les n° gardent leur ordre ; plate.order est vidé.
+  function plateGroups(p) {
+    const cl = cabList(folderAff); if (!cl || !p || !p.result || !p.result.ok || !p.cab) return [];
+    const m = plateMap(p, cabIndex(cl)), seen = {}, out = [];
+    m.used.forEach(function (u) { if (seen[u.key]) return; seen[u.key] = 1; out.push({ tags: tagsAt(p.cab, u.key), sizeId: u.sizeId, kind: u.kind }); });
+    return out;
+  }
+  function compactPlate(p, groups) {
+    if (!p || !p.result || !p.result.ok) return false;
+    const sl = readOrder(p), taken = {}, cab = {};
+    (groups || []).forEach(function (g) {
+      const s = sl.find(function (s) { return !taken[s.key] && s.sizeId === g.sizeId && s.kind === g.kind; });
+      if (s) { taken[s.key] = 1; setTags(cab, s.key, g.tags); }
+    });
+    const changed = JSON.stringify(cab) !== JSON.stringify(p.cab || {}) || (Array.isArray(p.order) && p.order.length > 0);
+    p.cab = cab; p.order = [];
+    return changed;
+  }
+  // vrai si des PE vides se trouvent AVANT une PE avec câble (même taille, même côté), dans l'ordre de lecture
+  function plateHasGaps(p) {
+    if (!p || !p.result || !p.result.ok || !p.cab) return false;
+    const free = {};
+    return readOrder(p).some(function (s) {
+      const k = s.sizeId + "|" + s.kind;
+      if (!tagsAt(p.cab, s.key).length) { free[k] = 1; return false; }
+      return !!free[k];
+    });
   }
 
   // Bilan par skid pour l'écran et le PDF
@@ -4047,7 +4133,7 @@ function downloadDXF(text, filename) {
     peek(folderAff).forEach(function (p) {
       if (skidOfPlate(p) !== S || kindsOfPlate(p).indexOf(k) < 0) return;
       const cab = p.cab || {};
-      slotsOf(p).forEach(function (s) { if (canAdd(cab, s, c, idx)) out.push({ p: p, s: s, fill: tagsAt(cab, s.key).length }); });
+      readOrder(p).forEach(function (s) { if (canAdd(cab, s, c, idx)) out.push({ p: p, s: s, fill: tagsAt(cab, s.key).length }); });
     });
     const d = function (id) { return Math.abs(diamOf(id) - diamOf(want)); };
     out.sort(function (a, b) { return (b.fill > 0) - (a.fill > 0) || d(a.s.sizeId) - d(b.s.sizeId) || String(a.p.name).localeCompare(String(b.p.name)); });
@@ -4076,7 +4162,8 @@ function downloadDXF(text, filename) {
       if (fr.length) {
         h += '<select class="pecm-sel" data-i="' + i + '"><option value="">— Laisser de côté —</option>' + fr.map(function (f, j) {
           return '<option value="' + escapeHtml(f.v) + '">' + escapeHtml(f.p.name) + ' — ' + escapeHtml(peName(f.s.sizeId)) +
-            (f.fill ? ' (avec ' + f.fill + ' câble' + (f.fill > 1 ? 's' : '') + ' du même type, ' + f.fill + '/' + grpOf(x.c).max + ')' : ' (' + f.n + ' libre' + (f.n > 1 ? 's' : '') + ')') + '</option>';
+            (f.fill ? ' (avec ' + f.fill + ' câble' + (f.fill > 1 ? 's' : '') + ' du même type, ' + f.fill + '/' + grpOf(x.c).max + ')' : ' (' + f.n + ' libre' + (f.n > 1 ? 's' : '') + ')') +
+            ' → ' + posLbl(f.s) + '</option>';
         }).join("") + '</select>';
       } else {
         h += '<div class="pecm-none">Aucune PE libre sur une plaque ' + escapeHtml(KLBL[k]) + ' du ' + escapeHtml(x.S) + '. Ajoutez-en une sur la plaque, ou créez la plaque.</div>';
