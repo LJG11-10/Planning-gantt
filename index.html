@@ -32014,7 +32014,7 @@ window.Outillage=(function(){
   var JSQR='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
   var QRGEN='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
   var XLSXJS='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-  var CATS=[['⚡','Électroportatif'],['📟','Mesure / contrôle'],['🔧','Outil à main'],['🪛','Jeu / lot'],['⛑','EPI / sécurité'],['🧰','Caisse / kit'],['🔌','Électrique / rallonge'],['📐','Traçage / niveau'],['📦','Autre']];
+  var CATS=[['⚡','Électroportatif'],['📟','Mesure / contrôle'],['🔧','Outil à main'],['🪛','Jeu / lot'],['⛑','EPI / sécurité'],['🧰','Caisse'],['🔌','Électrique / rallonge'],['📐','Traçage / niveau'],['📦','Autre']];
 
   function $(id){return document.getElementById(id);}
   function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
@@ -32041,7 +32041,7 @@ window.Outillage=(function(){
   function K(id){var k=peek().kits[id];return k&&!k.deleted?k:null;}
   function kitTools(kid){return tools().filter(function(t){return t.kit===kid;}).sort(function(a,b){return natCmp(a.id,b.id);});}
   function kitsOf(nm){return kits().filter(function(k){return k.state==='pret'&&k.holder===nm;});}
-  function kitLbl(k){return k.model?(k.name||'Caisse')+' n° '+k.id:'Kit '+k.id+(k.name?' — '+k.name:'');}
+  function kitLbl(k){return k.model?(k.name||'Caisse')+' n° '+k.id:'Caisse '+k.id+(k.name?' — '+k.name:'');}
   function tools(){var t=peek().tools;return Object.keys(t).map(function(k){return t[k];}).filter(function(x){return x&&!x.deleted;});}
   function T(id){var t=peek().tools[id];return t&&!t.deleted?t:null;}
   function moves(){var m=peek().moves;return Object.keys(m).map(function(k){return m[k];}).filter(function(x){return x&&!x.deleted;}).sort(function(a,b){return (a.at||'')<(b.at||'')?-1:1;});}
@@ -32191,7 +32191,7 @@ window.Outillage=(function(){
     ps.forEach(function(p){var g=p.t==='els'?'ELS':p.t==='alt'?'ALTERNANTS':p.t==='int'?'INTÉRIMAIRES':'AUTRES (ont encore du matériel)';if(g!==grp){grp=g;x+='<div class="otl-grp">'+g+'</div>';}
       var n=heldBy(p.n).length,r=riskOf(p),pk=kitsOf(p.n);
       x+='<div class="otl-prow'+(S.sel===p.n?' on':'')+'" data-oa="psel" data-n="'+esc(p.n)+'"><span class="otl-av" style="background:'+avc(p.n)+'">'+ini(p.n)+'</span><div style="min-width:0;flex:1"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(p.n)+'</div>'
-        +(pk.length?'<div style="font-size:10.5px;color:var(--oa);font-weight:800">🧰 '+pk.map(function(k){return 'Kit '+esc(k.id);}).join(', ')+'</div>':'')
+        +(pk.length?'<div style="font-size:10.5px;color:var(--oa);font-weight:800">🧰 '+pk.map(function(k){return 'Caisse '+esc(k.id);}).join(', ')+'</div>':'')
         +(r?'<div style="font-size:10.5px;color:var(--ord);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⚠ '+esc(r)+'</div>':'')+'</div><span class="otl-cnt'+(r?' w':'')+'">'+n+'</span></div>';});
     if(!ps.length)x+='<div class="otl-empty">Personne</div>';
     x+='</div></div><div>'+persFiche()+'</div></div>';
@@ -32205,7 +32205,7 @@ window.Outillage=(function(){
       +'<div style="min-width:0"><div style="font-size:19px;font-weight:900">'+esc(p.n)+'</div><div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap">'+tyTag(p)+(p.arch?'<span class="otl-tag otl-warn">🗄 Archivé(e) le '+fd(p.arch)+'</span>':p.gone?'<span class="otl-tag otl-warn">Plus au Chantier</span>':'')
       +'</div></div>'
       +(ed?'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn otl-ac otl-big" data-oa="caisse">🧰 Attribuer une caisse</button><button class="otl-btn otl-ac otl-big" data-oa="scan-give">＋ Ajouter Outil</button><button class="otl-btn otl-gn otl-big" data-oa="scan-back"'+(allHeld.length||pk.length?'':' disabled')+'>↩ Retours</button></div>':'')+'</div></div>';
-    if(r&&(allHeld.length||pk.length))x+='<div class="otl-alert otl-a-rd"><b>⚠ '+esc(r)+'</b> — il a encore '+(pk.length?'<b>'+pk.length+' kit(s)</b>'+(held.length?' et ':''):'')+(held.length?'<b>'+held.length+' outil(s)</b>':'')+'. Récupérez-les'+(ed?' (« ↩ Restitution de la caisse » / « 🏁 Départ / fin de mission »)':'')+'.</div>';
+    if(r&&(allHeld.length||pk.length))x+='<div class="otl-alert otl-a-rd"><b>⚠ '+esc(r)+'</b> — il a encore '+(pk.length?'<b>'+pk.length+' caisse(s)</b>'+(held.length?' et ':''):'')+(held.length?'<b>'+held.length+' outil(s)</b>':'')+'. Récupérez-les'+(ed?' (« ↩ Restitution de la caisse » / « 🏁 Départ / fin de mission »)':'')+'.</div>';
     // (02/12/2026) ses kits : n° fixe, seule la personne change ; contrôle / reprise = scan + signature
     pk.forEach(function(k){var kt=kitTools(k.id),abs=kt.filter(function(t){return !(t.state==='pret'&&t.holder===p.n);}),lc=k.lastCheck;
       x+='<div class="otl-card otl-kit" style="margin-bottom:12px"><div style="display:flex;align-items:center;gap:12px;padding:14px 16px;flex-wrap:wrap"><div class="otl-kico">🧰</div>'
@@ -32214,9 +32214,9 @@ window.Outillage=(function(){
         +'<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="otl-btn otl-gh" data-oa="kit" data-id="'+esc(k.id)+'">Détail</button>'+(ed?'<button class="otl-btn otl-gh" data-oa="kitchk" data-k="ctl" data-id="'+esc(k.id)+'">🔍 Contrôler</button><button class="otl-btn otl-gn" data-oa="kitchk" data-k="ret" data-id="'+esc(k.id)+'">↩ Restitution de la caisse</button>':'')+'</span></div></div>';});
     x+='<div class="otl-card"><div style="display:flex;align-items:center;gap:10px;padding:12px 14px;flex-wrap:wrap"><b style="font-size:14px">'+(pk.length?'Outils hors caisse':'En sa possession')+' ('+held.length+')</b>'
       +'<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="otl-btn otl-gh" data-oa="bon"'+(allHeld.length?'':' disabled')+'>📄 Bon de prêt</button>'+(ed&&held.length?'<button class="otl-btn otl-rd" data-oa="depart">🏁 Départ / fin de mission</button>':'')+'</span></div>';
-    if(!held.length)x+='<div class="otl-empty">'+(pk.length?'Aucun outil hors kit ✓':'Aucun outil en sa possession ✓')+'</div>';
+    if(!held.length)x+='<div class="otl-empty">'+(pk.length?'Aucun outil hors caisse ✓':'Aucun outil en sa possession ✓')+'</div>';
     else{x+='<div style="overflow:auto"><table><tr><th></th><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>Depuis</th><th>Affaire</th><th></th></tr>';
-      held.forEach(function(t){var dd=days(t.since);x+='<tr><td style="width:40px;font-size:20px">'+(t.ico||'📦')+'</td><td class="otl-num">'+esc(t.id)+'</td><td style="font-weight:700">'+esc(t.des)+(t.kit?' <span class="otl-tag otl-oth">du kit '+esc(t.kit)+'</span>':'')+'</td><td class="otl-mut">'+esc(t.ref)+'</td><td>'+(t.qty||1)+'</td><td style="white-space:nowrap">'+fd(t.since)+'<div class="otl-mut"'+(dd>60?' style="color:var(--oor);font-weight:800"':'')+'>'+dd+' j</div></td><td class="otl-mut">'+esc(affLbl(t.aff))+'</td>'
+      held.forEach(function(t){var dd=days(t.since);x+='<tr><td style="width:40px;font-size:20px">'+(t.ico||'📦')+'</td><td class="otl-num">'+esc(t.id)+'</td><td style="font-weight:700">'+esc(t.des)+(t.kit?' <span class="otl-tag otl-oth">de la caisse '+esc(t.kit)+'</span>':'')+'</td><td class="otl-mut">'+esc(t.ref)+'</td><td>'+(t.qty||1)+'</td><td style="white-space:nowrap">'+fd(t.since)+'<div class="otl-mut"'+(dd>60?' style="color:var(--oor);font-weight:800"':'')+'>'+dd+' j</div></td><td class="otl-mut">'+esc(affLbl(t.aff))+'</td>'
         +'<td style="white-space:nowrap;text-align:right">'+(ed?'<button class="otl-btn otl-gh otl-sm" data-oa="ret" data-id="'+esc(t.id)+'">↩ Restitution</button> <button class="otl-btn otl-rd otl-sm" data-oa="lost" data-id="'+esc(t.id)+'">Perdu</button>':'')+'</td></tr>';});
       x+='</table></div>';}
     x+='</div>';
@@ -32242,9 +32242,9 @@ window.Outillage=(function(){
     x+='<div class="otl-kgrid">';
     ks.forEach(function(k){var kt=kitTools(k.id),lost=kt.filter(function(t){return t.state==='perdu';}).length,lc=k.lastCheck;
       var away=k.state==='pret'?kt.filter(function(t){return !(t.state==='pret'&&t.holder===k.holder)&&t.state!=='perdu';}).length:kt.filter(function(t){return t.state==='pret';}).length;
-      x+='<div class="otl-card otl-kcard" data-oa="kit" data-id="'+esc(k.id)+'"><div style="display:flex;gap:12px;align-items:center"><div class="otl-kico">🧰</div><div style="min-width:0;flex:1"><div style="font-size:20px;font-weight:900;font-family:ui-monospace,Consolas,monospace">'+esc(k.id)+'</div><div class="otl-mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(k.name||'Kit')+'</div></div><span class="otl-cnt">'+kt.length+' outils</span></div>'
+      x+='<div class="otl-card otl-kcard" data-oa="kit" data-id="'+esc(k.id)+'"><div style="display:flex;gap:12px;align-items:center"><div class="otl-kico">🧰</div><div style="min-width:0;flex:1"><div style="font-size:20px;font-weight:900;font-family:ui-monospace,Consolas,monospace">'+esc(k.id)+'</div><div class="otl-mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(k.name||'Caisse')+'</div></div><span class="otl-cnt">'+kt.length+' outils</span></div>'
         +'<div style="margin-top:10px">'+(k.state==='pret'?'<span class="otl-st otl-s-pret">Attribué à '+esc(k.holder)+'</span> <span class="otl-mut">depuis le '+fd(k.since)+'</span>':'<span class="otl-st otl-s-stock">En stock</span>')+'</div>'
-        +'<div class="otl-mut" style="margin-top:6px">'+(lc?'Contrôlé le '+fd(lc.at)+(lc.missing&&lc.missing.length?' · <b style="color:var(--ord)">'+lc.missing.length+' manquant(s)</b>':' · complet ✓'):'Jamais contrôlé')+(lost?' · <b style="color:var(--ord)">'+lost+' perdu(s)</b>':'')+(away?' · <b style="color:var(--oor)">'+away+' hors du kit</b>':'')+'</div></div>';});
+        +'<div class="otl-mut" style="margin-top:6px">'+(lc?'Contrôlé le '+fd(lc.at)+(lc.missing&&lc.missing.length?' · <b style="color:var(--ord)">'+lc.missing.length+' manquant(s)</b>':' · complet ✓'):'Jamais contrôlé')+(lost?' · <b style="color:var(--ord)">'+lost+' perdu(s)</b>':'')+(away?' · <b style="color:var(--oor)">'+away+' hors de la caisse</b>':'')+'</div></div>';});
     return x+'</div>';
   }
 
@@ -32256,7 +32256,7 @@ window.Outillage=(function(){
       +[['all','Tous'],['stock','En stock'],['pret','Prêtés'],['perdu','Perdus'],['hs','Hors service']].map(function(f){return '<button class="otl-tab'+(S.tf===f[0]?' on':'')+'" style="padding:5px 11px;font-size:12px" data-oa="tf" data-k="'+f[0]+'">'+f[1]+'</button>';}).join('')
       +'<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+(ed?'<button class="otl-btn otl-gh" data-oa="import">⬆ Importer (Excel)</button>':'')+(ed?'<button class="otl-btn otl-ac" data-oa="add">＋ Ajouter un outil</button>':'')+'</span></div>';
     if(!tools().length)return x+'<div class="otl-empty" style="padding:50px">Aucun outil pour l’instant.<br>'+(ed?'Ajoutez-les un par un (« ＋ Ajouter un outil ») ou importez votre liste Excel (colonnes N°, Désignation, Référence, Quantité).':'')+'</div></div>';
-    x+='<div style="overflow:auto"><table><tr><th></th><th>N°</th><th>Kit</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>État</th><th>Depuis</th><th></th></tr>';
+    x+='<div style="overflow:auto"><table><tr><th></th><th>N°</th><th>Caisse</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>État</th><th>Depuis</th><th></th></tr>';
     ls.forEach(function(t){x+='<tr><td style="width:40px;font-size:20px">'+(t.ico||'📦')+'</td><td class="otl-num">'+esc(t.id)+'</td><td class="otl-num" style="color:var(--oa)">'+esc(t.kit||'')+'</td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref)+'</td><td>'+(t.qty||1)+'</td><td>'+stTag(t)+'</td><td class="otl-mut">'+(t.state==='pret'?fd(t.since):t.state==='perdu'?fd(t.lostAt):'')+'</td><td style="text-align:right"><button class="otl-btn otl-gh otl-sm" data-oa="tool" data-id="'+esc(t.id)+'">Détail</button></td></tr>';});
     if(!ls.length)x+='<tr><td colspan="9" class="otl-empty">Aucun outil ne correspond.</td></tr>';
     return x+'</table></div></div>';
@@ -32408,11 +32408,11 @@ window.Outillage=(function(){
   function sugDraw(q,msg){
     var el=$('otl-sug');if(!el)return;var ls=sugList(q);
     if(msg){el.innerHTML='<div style="font-size:12.5px;font-weight:700;color:#C8202F;padding:4px 2px">'+esc(msg)+'</div>';return;}
-    if(!nrm(q)){el.innerHTML='<div class="otl-mut" style="padding:4px 2px">Tapez un n°'+(KC.id?'':' (outil 701, kit 700)')+', une référence ou un nom.</div>';return;}
-    if(!ls.length){el.innerHTML='<div class="otl-mut" style="padding:4px 2px">Aucun '+(KC.id?'outil de ce kit':'outil ni kit')+' ne correspond.</div>';return;}
+    if(!nrm(q)){el.innerHTML='<div class="otl-mut" style="padding:4px 2px">Tapez un n°'+(KC.id?'':' (outil CI-01-05, caisse CI-01)')+', une référence ou un nom.</div>';return;}
+    if(!ls.length){el.innerHTML='<div class="otl-mut" style="padding:4px 2px">Aucun '+(KC.id?'outil de cette caisse':'outil ni caisse')+' ne correspond.</div>';return;}
     el.innerHTML=ls.map(function(x){var o=x.o;
       if(x.k==='K')return '<button type="button" class="otl-sg" data-om="pick" data-k="K" data-id="'+esc(o.id)+'"><span class="otl-ico" style="width:34px;height:34px;font-size:17px">🧰</span><span style="min-width:0;flex:1"><b class="otl-num">KIT '+esc(o.id)+'</b> '+esc(o.name||'')+'<span class="otl-mut" style="display:block">'+kitTools(o.id).length+' outil(s) · '+(o.state==='pret'?'attribué à '+esc(o.holder):'en stock')+'</span></span></button>';
-      return '<button type="button" class="otl-sg" data-om="pick" data-k="T" data-id="'+esc(o.id)+'"><span class="otl-ico" style="width:34px;height:34px;font-size:17px">'+(o.ico||'📦')+'</span><span style="min-width:0;flex:1"><b class="otl-num">'+esc(o.id)+'</b> '+esc(o.des)+'<span class="otl-mut" style="display:block">'+(o.ref?'réf. '+esc(o.ref)+' · ':'')+(o.kit?'kit '+esc(o.kit)+' · ':'')+(o.state==='pret'?'attribué à '+esc(o.holder):o.state==='perdu'?'perdu':o.state==='hs'?'hors service':'en stock')+'</span></span></button>';}).join('');
+      return '<button type="button" class="otl-sg" data-om="pick" data-k="T" data-id="'+esc(o.id)+'"><span class="otl-ico" style="width:34px;height:34px;font-size:17px">'+(o.ico||'📦')+'</span><span style="min-width:0;flex:1"><b class="otl-num">'+esc(o.id)+'</b> '+esc(o.des)+'<span class="otl-mut" style="display:block">'+(o.ref?'réf. '+esc(o.ref)+' · ':'')+(o.kit?'caisse '+esc(o.kit)+' · ':'')+(o.state==='pret'?'attribué à '+esc(o.holder):o.state==='perdu'?'perdu':o.state==='hs'?'hors service':'en stock')+'</span></span></button>';}).join('');
   }
   function pickChoose(kind,id){SC.last='';onCode((kind==='K'?KPFX:PFX)+id,true);var mi=$('otl-man');if(mi){mi.value='';try{mi.focus();}catch(e){}}if(SC.mode!=='info'||KC.id)sugDraw('');}
   function pickEnter(v){
@@ -32433,7 +32433,7 @@ window.Outillage=(function(){
     var p=S.sel&&P(S.sel);if(mode!=='info'&&!p){alert('Choisissez d’abord une personne.');return;}
     SC.mode=mode;SC.list=[];SC.last='';SC.aff=(STORE.current&&STORE.projects[STORE.current]&&!STORE.projects[STORE.current].closed)?STORE.current:'';
     var title=mode==='give'?'＋ Attribuer à '+esc(p.n):mode==='back'?'↩ Restitution — '+esc(p.n):'🔍 Trouver un outil';
-    var sub=mode==='give'?'Tapez le n° d’une caisse (tout son contenu d’un coup) ou le n° / la référence de chaque outil. La personne signe à la fin.':mode==='back'?'Tapez le n° de chaque outil restitué. Ce qui n’est pas ajouté reste attribué à la personne. La personne signe à la fin.':'Tapez le n°, la référence ou le nom d’un outil ou d’un kit pour savoir où il est.';
+    var sub=mode==='give'?'Tapez le n° d’une caisse (tout son contenu d’un coup) ou le n° / la référence de chaque outil. La personne signe à la fin.':mode==='back'?'Tapez le n° de chaque outil restitué. Ce qui n’est pas ajouté reste attribué à la personne. La personne signe à la fin.':'Tapez le n°, la référence ou le nom d’un outil ou d’une caisse pour savoir où il est.';
     modal('<div class="otl-mh"><h3>'+title+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:12px">'+sub+'</div>'
       +(mode==='info'?pickHtml('N°, référence ou nom…'):'<div class="otl-scan">'+pickHtml('N° d’outil, de caisse ou référence…')+'<div id="otl-scl"></div></div>')+'</div>',mode==='info');
     pickBind();
@@ -32469,20 +32469,20 @@ window.Outillage=(function(){
     // un n° tapé à la main qui n'est pas un outil mais un kit (ex. « 700 ») = le kit
     if(!isKit&&!T(id)&&K(id))isKit=true;
     if(isKit){
-      var k=K(id);if(!k){if(!silent)beep(false);scanMsg('Kit inconnu : '+id,true);return;}
+      var k=K(id);if(!k){if(!silent)beep(false);scanMsg('Caisse inconnue : '+id,true);return;}
       if(SC.mode==='info'){beep(true);stopCam();kitCard(id);return;}
       if(SC.mode==='back'){beep(true);stopCam();kitCheck(id,'ret');return;}
       if(SC.list.some(function(x){return x.kit===id;})){scanMsg('Kit '+id+' déjà dans la liste');return;}
       var kw='',kok=true;
       if(k.state==='pret'&&k.holder===S.sel){kw='Déjà à son nom';kok=false;}
       else if(k.state==='pret')kw='⚠ Actuellement attribué à <b>'+esc(k.holder)+'</b> depuis le '+fd(k.since)+' → sera TRANSFÉRÉ (pensez plutôt à le reprendre avec un contrôle)';
-      if(!kitTools(id).length){kw='Kit vide : ajoutez-y d’abord ses outils';kok=false;}
+      if(!kitTools(id).length){kw='Caisse vide : ajoutez-y d’abord ses outils';kok=false;}
       if(!silent)beep(kok);SC.list.unshift({kit:id,w:kw,ok:kok});drawList(true);return;
     }
     var t=T(id);
     if(!t){if(!silent)beep(false);scanMsg('Introuvable : '+id,true);sugDraw('','Introuvable : « '+id+' ».');return;}
     if(SC.mode==='info'){beep(true);stopCam();toolCard(id);return;}
-    if(SC.list.some(function(x){return x.id===id||(x.kit&&x.kit===t.kit);})){scanMsg(id+' est déjà dans la liste'+(t.kit?' (kit '+t.kit+')':''));return;}
+    if(SC.list.some(function(x){return x.id===id||(x.kit&&x.kit===t.kit);})){scanMsg(id+' est déjà dans la liste'+(t.kit?' (caisse '+t.kit+')':''));return;}
     var w='',ok=true,p=S.sel;
     if(SC.mode==='give'){
       if(t.state==='pret'&&t.holder===p){w='Déjà à son nom';ok=false;}
@@ -32499,7 +32499,7 @@ window.Outillage=(function(){
   function drawList(fl){
     var el=$('otl-scl');if(!el)return;var okl=SC.list.filter(function(x){return x.ok;}),p=S.sel;
     var n=okl.reduce(function(s,x){return s+(x.kit?kitTools(x.kit).filter(function(t){return t.state!=='perdu';}).length:1);},0),nk=okl.filter(function(x){return x.kit;}).length;
-    var x='<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="font-size:14px">'+(SC.mode==='give'?'À lui donner':'Outils rendus')+' ('+(nk?nk+' kit(s) · ':'')+n+' outil(s))</b>';
+    var x='<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="font-size:14px">'+(SC.mode==='give'?'À lui donner':'Outils rendus')+' ('+(nk?nk+' caisse(s) · ':'')+n+' outil(s))</b>';
     if(SC.mode==='give')x+='<label class="otl-mut" style="margin-left:auto;display:flex;gap:6px;align-items:center">Affaire <select id="otl-aff" class="otl-in" style="width:auto;padding:5px 8px"><option value="">— Dépôt / sans affaire —</option>'+affs().map(function(k){return '<option value="'+esc(k)+'"'+(k===SC.aff?' selected':'')+'>'+esc(affLbl(k))+'</option>';}).join('')+'</select></label>';
     x+='</div><div id="otl-smsg" style="font-size:12px;font-weight:700;min-height:16px;margin-bottom:4px"></div>';
     if(!SC.list.length)x+='<div style="border:2px dashed #DCE7E7;border-radius:12px;padding:30px;text-align:center;color:#7C9394">Aucun outil ajouté pour l’instant</div>';
@@ -32563,7 +32563,7 @@ window.Outillage=(function(){
 
   /* ── Kits (02/12/2026) ── */
   function kitCard(id){
-    var k=K(id);if(!k){alert('Kit introuvable : '+id);return;}var ed=canEdit(),kt=kitTools(id),lc=k.lastCheck;
+    var k=K(id);if(!k){alert('Caisse introuvable : '+id);return;}var ed=canEdit(),kt=kitTools(id),lc=k.lastCheck;
     var hist=moves().filter(function(m){return m.kit===id&&/^kit/.test(m.type);}).reverse().slice(0,20);
     modal('<div class="otl-mh"><div class="otl-kico">🧰</div><div><h3>'+esc(kitLbl(k))+'</h3><div class="otl-mut">'+kt.length+' outil(s)'+(lc?' · contrôlé le '+fd(lc.at)+(lc.missing&&lc.missing.length?' — '+lc.missing.length+' manquant(s)':' — complet'):'')+'</div></div><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb">'
       +'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+(k.state==='pret'?'<span class="otl-st otl-s-pret">Attribué à '+esc(k.holder)+'</span><span class="otl-mut">depuis le '+fd(k.since)+(k.aff?' · '+esc(affLbl(k.aff)):'')+'</span>':'<span class="otl-st otl-s-stock">En stock</span>')+'</div>'
@@ -32573,7 +32573,7 @@ window.Outillage=(function(){
       
       +(ed?'<button class="otl-btn otl-gh" data-om="kitadd" data-id="'+esc(id)+'">＋ Outil dans cette caisse</button><button class="otl-btn otl-gh" data-om="kitedit" data-id="'+esc(id)+'">✎ Nom</button>':'')+'<button class="otl-btn otl-gh" data-om="kitsheet" data-id="'+esc(id)+'">📄 Fiche remise / restitution</button></div>'
       +'<div style="margin-top:14px;border:1px solid var(--ob);border-radius:12px;overflow:auto"><table><tr><th></th><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>État</th></tr>'
-      +(kt.length?kt.map(function(t){var off=k.state==='pret'&&!(t.state==='pret'&&t.holder===k.holder);return '<tr'+(off?' style="background:#FFFBEB"':'')+'><td style="width:36px;font-size:18px">'+(t.ico||'📦')+'</td><td class="otl-num"><a href="javascript:void 0" data-om="tool1" data-id="'+esc(t.id)+'" style="color:inherit">'+esc(t.id)+'</a></td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref||'')+'</td><td>'+(t.qty||1)+'</td><td>'+stTag(t)+'</td></tr>';}).join(''):'<tr><td colspan="6" class="otl-empty">Kit vide'+(ed?' — « ＋ Outil dans cette caisse »':'')+'</td></tr>')+'</table></div>'
+      +(kt.length?kt.map(function(t){var off=k.state==='pret'&&!(t.state==='pret'&&t.holder===k.holder);return '<tr'+(off?' style="background:#FFFBEB"':'')+'><td style="width:36px;font-size:18px">'+(t.ico||'📦')+'</td><td class="otl-num"><a href="javascript:void 0" data-om="tool1" data-id="'+esc(t.id)+'" style="color:inherit">'+esc(t.id)+'</a></td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref||'')+'</td><td>'+(t.qty||1)+'</td><td>'+stTag(t)+'</td></tr>';}).join(''):'<tr><td colspan="6" class="otl-empty">Caisse vide'+(ed?' — « ＋ Outil dans cette caisse »':'')+'</td></tr>')+'</table></div>'
       +'<div style="margin-top:14px"><b>Historique de la caisse</b>'+(hist.length?hist.map(histRow).join(''):'<div class="otl-mut" style="margin-top:6px">Jamais attribuée.</div>')+'</div>'
       +(ed&&k.state!=='pret'&&!kt.length?'<button class="otl-btn otl-rd" style="margin-top:14px" data-om="kitdel" data-id="'+esc(id)+'">🗑 Supprimer cette caisse vide</button>':'')+(isAdmin()?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px dashed var(--ob)"><span class="otl-mut" style="width:100%">Admin — pour retirer des essais :</span><button class="otl-btn otl-gh otl-sm" data-om="khclr" data-id="'+esc(id)+'">🧹 Effacer l’historique de la caisse</button>'+(k.state!=='pret'&&kt.length?'<button class="otl-btn otl-rd otl-sm" data-om="kpurge" data-id="'+esc(id)+'">🗑 Supprimer la caisse et ses outils</button>':'')+'</div>':'')+'</div>');
   }
@@ -32586,13 +32586,13 @@ window.Outillage=(function(){
       +'<div class="otl-f">N° DE LA CAISSE (ne changera jamais)<input id="otl-k1" value="'+esc(k?k.id:sug)+'"'+(k?' disabled':'')+'></div>'
       +'<div class="otl-f">NOM (facultatif)<input id="otl-k2" value="'+esc(k?k.name||'':'')+'" placeholder="Caisse électricien"></div></div>'
       +(k?'':'<div class="otl-mut" style="margin-top:10px">Ses outils seront numérotés à la suite : '+esc(sug)+' → '+(+sug+1||'701')+', '+(+sug+2||'702')+'…</div>')
-      +'<button class="otl-btn otl-ac otl-big" style="width:100%;margin-top:14px" data-om="kitok" data-id="'+esc(k?k.id:'')+'">'+(k?'Enregistrer':'Créer le kit')+'</button></div>',true);
+      +'<button class="otl-btn otl-ac otl-big" style="width:100%;margin-top:14px" data-om="kitok" data-id="'+esc(k?k.id:'')+'">'+(k?'Enregistrer':'Créer la caisse')+'</button></div>',true);
     var f=$(k?'otl-k2':'otl-k1');if(f)f.focus();
     var ms=$('otl-k3');if(ms)ms.addEventListener('change',function(){var mo=MO(ms.value);$('otl-k1').value=mo?nextKitId(mo):sug;$('otl-k2').placeholder=mo?mo.name:'Caisse électricien';});}
   function doKitNew(id){var nid=id||normId($('otl-k1').value);if(!nid){alert('Le n° de la caisse est obligatoire.');return;}
     var all=D().kits,k=id?all[id]:null;
     var mo=!id&&$('otl-k3')&&$('otl-k3').value?MO($('otl-k3').value):null;
-    if(!id){if(all[nid]&&!all[nid].deleted){alert('Le kit '+nid+' existe déjà.');return;}if(T(nid)){alert('Le n° '+nid+' est déjà celui d’un outil.');return;}k={id:nid,state:'stock',holder:'',since:'',aff:''};all[nid]=k;delete k.deleted;}
+    if(!id){if(all[nid]&&!all[nid].deleted){alert('La caisse '+nid+' existe déjà.');return;}if(T(nid)){alert('Le n° '+nid+' est déjà celui d’un outil.');return;}k={id:nid,state:'stock',holder:'',since:'',aff:''};all[nid]=k;delete k.deleted;}
     k.name=$('otl-k2').value.trim()||(mo?mo.name:'');touch(k);if(mo)fillFromModel(k,mo);save();closeModal(true);S.tab='kits';draw();if(!id)kitCard(nid);toast('✓ '+kitLbl(k)+(id?' modifiée':' créée')+(mo?' ('+kitTools(nid).length+' outils)':''));}
   function kitDel(id){var k=K(id);if(!k||kitTools(id).length||k.state==='pret')return;if(!confirm('Supprimer la caisse '+id+' ?'))return;k.deleted=true;touch(k);save();closeModal();}
   // (15/12/2026, demande de l'utilisateur : « j'ai fait des essais, comment je les retire ? ») — ADMIN seulement.
@@ -32739,7 +32739,7 @@ window.Outillage=(function(){
     var now=Date.now();if(id===SC.last&&now-SC.lastAt<2500)return;SC.last=id;SC.lastAt=now;
     var t=T(id);
     if(!t){kcMsg('Introuvable : '+id,true);return;}
-    if(t.kit!==KC.id){beep(false);kcMsg(id+' n’est pas dans ce kit'+(t.kit?' (kit '+t.kit+')':''),true);return;}
+    if(t.kit!==KC.id){beep(false);kcMsg(id+' n’est pas dans cette caisse'+(t.kit?' (caisse '+t.kit+')':''),true);return;}
     if(t.state==='perdu'){beep(true);KC.pres[id]=1;kcMsg('🔵 '+id+' était déclaré perdu : il sera marqué retrouvé');drawKC(id);return;}
     if(KC.pres[id]){kcMsg(id+' déjà coché');return;}
     beep(true);KC.pres[id]=1;drawKC(id);
@@ -32751,7 +32751,7 @@ window.Outillage=(function(){
     var keep={};[].forEach.call(el.querySelectorAll('input[type=radio]:checked'),function(r){keep[r.name]=r.value;});
     var who=k.state==='pret'?k.holder:'',ls=kcList(),found=kitTools(KC.id).filter(function(t){return t.state==='perdu'&&KC.pres[t.id];});
     var miss=ls.filter(function(t){return !KC.pres[t.id];}),np=ls.length-miss.length+found.length;
-    var x='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:15px;color:'+(miss.length?'var(--ord)':'var(--ogn)')+'">'+(miss.length?'✓ '+np+' présent(s) — ⚠ '+miss.length+' manquant(s)':'✓ Kit complet ('+np+')')+'</b>'+(miss.length?'<button class="otl-btn otl-gh otl-sm" style="margin-left:auto" data-om="kall">✓ Tout est présent</button>':'')+'</div><div id="otl-kmsg" style="font-size:12px;font-weight:700;min-height:16px;margin-bottom:4px"></div>';
+    var x='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:15px;color:'+(miss.length?'var(--ord)':'var(--ogn)')+'">'+(miss.length?'✓ '+np+' présent(s) — ⚠ '+miss.length+' manquant(s)':'✓ Caisse complète ('+np+')')+'</b>'+(miss.length?'<button class="otl-btn otl-gh otl-sm" style="margin-left:auto" data-om="kall">✓ Tout est présent</button>':'')+'</div><div id="otl-kmsg" style="font-size:12px;font-weight:700;min-height:16px;margin-bottom:4px"></div>';
     ls.concat(found).forEach(function(t){var ok=!!KC.pres[t.id],nm='otl-km-'+t.id;
       var elsewhere=t.state==='pret'&&who&&t.holder!==who?' <span class="otl-tag otl-warn">attribué à '+esc(t.holder)+'</span>':t.state==='stock'&&who?' <span class="otl-tag otl-oth">en stock</span>':t.state==='perdu'?' <span class="otl-tag otl-warn">était perdu</span>':'';
       x+='<div class="otl-chk '+(ok?'ok':'ko')+(fl===t.id?' fl':'')+'"><span style="font-size:18px">'+(t.ico||'📦')+'</span><div style="min-width:0"><div style="font-weight:800"><span class="otl-num">'+esc(t.id)+'</span> '+esc(t.des)+elsewhere+'</div><div class="otl-mut">réf. '+esc(t.ref||'—')+' · qté '+(t.qty||1)+'</div></div><div class="st">'
@@ -32763,7 +32763,7 @@ window.Outillage=(function(){
     // (02/12/2026, règle de l'utilisateur) signature OBLIGATOIRE seulement quand on donne ; FACULTATIVE à la reprise ; aucune au contrôle
     // (15/12/2026, nouvelle règle de l'utilisateur) signature OBLIGATOIRE aussi à la restitution (si le kit était chez quelqu'un)
     x+='<div style="margin-top:12px">'+(KC.mode==='ret'?'<div class="otl-mut" style="margin-bottom:6px"><b style="color:#0F2A2C">Signature'+(who?' de '+esc(who):'')+'</b>'+(who&&!sigOpt(who)?' (obligatoire)':who?' (facultative : personne partie)':' (facultative)')+' — « Je rends '+esc(kitLbl(k))+' dans l’état ci-dessus. »</div><canvas class="otl-sig" id="otl-sig"></canvas>':'')
-      +'<div style="display:flex;gap:8px;margin-top:10px">'+(KC.mode==='ret'?'<button class="otl-btn otl-gh" data-om="sigclr">Effacer</button>':'')+'<button class="otl-btn otl-big '+(KC.mode==='ret'?'otl-gn':'otl-ac')+'" style="flex:1" data-om="kchkok">✓ '+(KC.mode==='ret'?'Valider la reprise du kit':'Valider le contrôle')+'</button></div></div>';
+      +'<div style="display:flex;gap:8px;margin-top:10px">'+(KC.mode==='ret'?'<button class="otl-btn otl-gh" data-om="sigclr">Effacer</button>':'')+'<button class="otl-btn otl-big '+(KC.mode==='ret'?'otl-gn':'otl-ac')+'" style="flex:1" data-om="kchkok">✓ '+(KC.mode==='ret'?'Valider la reprise de la caisse':'Valider le contrôle')+'</button></div></div>';
     var hadSig=SIG.has,cv=$('otl-sig'),img=null;if(hadSig&&cv){try{img=cv.toDataURL();}catch(e){}}
     SIG.has=false;el.innerHTML=x;if($('otl-sig'))sigInit();
     if(img&&$('otl-sig')){var c=$('otl-sig'),im=new Image();im.onload=function(){var g=c.getContext('2d');g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(im,0,0,c.width,c.height);g.restore();SIG.has=true;};im.src=img;} // la signature reste quand on coche après avoir signé
@@ -32806,7 +32806,7 @@ window.Outillage=(function(){
     var t=T(id);if(!t){alert('Outil introuvable : '+id);return;}var ed=canEdit();
     var hist=moves().filter(function(m){return m.tool===id;}).reverse().slice(0,20);
     modal('<div class="otl-mh"><h3>'+(t.ico||'📦')+' '+esc(t.des)+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb">'
-      +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span class="otl-num" style="font-size:18px">'+esc(t.id)+'</span><span class="otl-mut">réf. '+esc(t.ref||'—')+' · qté '+(t.qty||1)+'</span>'+(t.kit&&K(t.kit)?'<button class="otl-btn otl-gh otl-sm" data-om="kit" data-id="'+esc(t.kit)+'">🧰 Kit '+esc(t.kit)+'</button>':'')+stTag(t)
+      +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span class="otl-num" style="font-size:18px">'+esc(t.id)+'</span><span class="otl-mut">réf. '+esc(t.ref||'—')+' · qté '+(t.qty||1)+'</span>'+(t.kit&&K(t.kit)?'<button class="otl-btn otl-gh otl-sm" data-om="kit" data-id="'+esc(t.kit)+'">🧰 Caisse '+esc(t.kit)+'</button>':'')+stTag(t)
       +(t.state==='pret'?'<span class="otl-mut">depuis le '+fd(t.since)+' ('+days(t.since)+' j)'+(t.aff?' · '+esc(affLbl(t.aff)):'')+'</span>':'')+(t.state==='perdu'?'<span class="otl-mut">le '+fd(t.lostAt)+' — '+esc(t.holder||'')+'</span>':'')+'</div>'
       +'<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">'
       +(t.state==='pret'?'<button class="otl-btn otl-ac" data-om="goto" data-n="'+esc(t.holder)+'">👷 Voir '+esc(t.holder)+'</button>'+(ed?'<button class="otl-btn otl-gn" data-om="ret" data-id="'+esc(id)+'">↩ Restitution</button><button class="otl-btn otl-rd" data-om="lost" data-id="'+esc(id)+'">Déclarer perdu</button>':''):'')
@@ -32836,7 +32836,7 @@ window.Outillage=(function(){
   // outils hors kit d'une personne (ceux de ses kits se reprennent avec le kit)
   function heldLoose(nm){return heldBy(nm).filter(function(t){var k=t.kit&&K(t.kit);return !(k&&k.state==='pret'&&k.holder===nm);});}
   function departAsk(){if(!canEdit())return;var p=P(S.sel),held=heldLoose(S.sel),pk=kitsOf(S.sel);if(!held.length)return;
-    modal('<div class="otl-mh"><h3>🏁 Départ / fin de mission — '+esc(p.n)+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:10px">Pour chaque outil hors kit : rendu ou perdu. Rien ne reste « en sa possession » après son départ.</div>'
+    modal('<div class="otl-mh"><h3>🏁 Départ / fin de mission — '+esc(p.n)+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:10px">Pour chaque outil hors caisse : rendu ou perdu. Rien ne reste « en sa possession » après son départ.</div>'
       +(pk.length?'<div class="otl-alert otl-a-or">🧰 Également attribué : '+pk.map(function(k){return '<b>'+esc(kitLbl(k))+'</b>';}).join(', ')+' : reprenez '+(pk.length>1?'chaque caisse':'la caisse')+' avec « ↩ Restitution de la caisse » (contrôle + signature).</div>':'')
       +held.map(function(t){return '<div class="otl-tc"><div class="otl-ico">'+(t.ico||'📦')+'</div><div style="flex:1;min-width:0"><b>'+esc(t.des)+'</b><div class="otl-mut">'+esc(t.id)+' · depuis le '+fd(t.since)+'</div></div><label style="font-weight:800;color:#16A34A;white-space:nowrap"><input type="radio" name="otl-d-'+esc(t.id)+'" value="r" checked> Rendu</label><label style="font-weight:800;color:#C8202F;margin-left:10px;white-space:nowrap"><input type="radio" name="otl-d-'+esc(t.id)+'" value="l"> Perdu</label></div>';}).join('')
       +'<div class="otl-mut" style="margin:12px 0 6px"><b style="color:#0F2A2C">Signature de '+esc(p.n)+'</b> (solde du matériel'+(sigOpt(p.n)?' — facultative : personne partie':'')+')</div><canvas class="otl-sig" id="otl-sig"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="otl-btn otl-gh" data-om="sigclr">Effacer</button>'
@@ -32852,7 +32852,7 @@ window.Outillage=(function(){
   /* ── Ajouter / modifier un outil ── */
   function editTool(id,kid){if(!canEdit())return;var t=id?T(id):null;kid=t?(t.kit||''):(kid||'');
     modal('<div class="otl-mh"><h3>'+(t?'✎ Modifier '+esc(t.id):'＋ Ajouter un outil'+(kid?' à la caisse '+esc(kid):''))+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-g2">'
-      +'<div class="otl-f">KIT<select id="otl-a7"'+(t&&t.state==='pret'?' disabled':'')+'><option value="">— Hors kit —</option>'+kits().map(function(k){return '<option value="'+esc(k.id)+'"'+(k.id===kid?' selected':'')+'>'+esc(kitLbl(k))+'</option>';}).join('')+'</select></div>'
+      +'<div class="otl-f">CAISSE<select id="otl-a7"'+(t&&t.state==='pret'?' disabled':'')+'><option value="">— Hors caisse —</option>'+kits().map(function(k){return '<option value="'+esc(k.id)+'"'+(k.id===kid?' selected':'')+'>'+esc(kitLbl(k))+'</option>';}).join('')+'</select></div>'
       +'<div class="otl-f">N°<input id="otl-a1" value="'+esc(t?t.id:nextId(kid))+'"'+(t?' disabled':'')+'></div>'
       +'<div class="otl-f">DÉSIGNATION *<input id="otl-a2" value="'+esc(t?t.des:'')+'" placeholder="Perceuse visseuse 18V"></div>'
       +'<div class="otl-f">RÉFÉRENCE<input id="otl-a3" value="'+esc(t?t.ref:'')+'" placeholder="DHP482Z"></div>'
@@ -32866,12 +32866,12 @@ window.Outillage=(function(){
   function doEdit(id){var des=$('otl-a2').value.trim();if(!des){alert('La désignation est obligatoire.');return;}
     var nid=id||normId($('otl-a1').value);if(!nid){alert('Le n° est obligatoire.');return;}
     var all=D().tools,t=id?all[id]:null;
-    if(!id){if(all[nid]&&!all[nid].deleted){alert('Le n° '+nid+' existe déjà.');return;}if(K(nid)){alert('Le n° '+nid+' est celui d’un kit.');return;}t={id:nid,state:'stock',holder:'',since:'',aff:''};all[nid]=t;}
+    if(!id){if(all[nid]&&!all[nid].deleted){alert('Le n° '+nid+' existe déjà.');return;}if(K(nid)){alert('Le n° '+nid+' est celui d’une caisse.');return;}t={id:nid,state:'stock',holder:'',since:'',aff:''};all[nid]=t;}
     var ks=$('otl-a7');if(ks&&!ks.disabled){var nk=ks.value||'';if((t.kit||'')!==nk){t.kit=nk;var kk=nk&&K(nk);
         // ajouté à un kit déjà donné : l'outil part avec le kit (même personne)
-        if(kk&&kk.state==='pret'&&t.state==='stock'){t.state='pret';t.holder=kk.holder;t.since=nowIso();t.aff=kk.aff||'';addMove({type:'give',tool:t.id,person:kk.holder,kit:nk,why:'Ajouté au kit '+nk});}}}
+        if(kk&&kk.state==='pret'&&t.state==='stock'){t.state='pret';t.holder=kk.holder;t.since=nowIso();t.aff=kk.aff||'';addMove({type:'give',tool:t.id,person:kk.holder,kit:nk,why:'Ajouté à la caisse '+nk});}}}
     t.des=des;t.ref=$('otl-a3').value.trim();t.qty=Math.max(1,+$('otl-a4').value||1);t.ico=$('otl-a5').value;delete t.deleted;touch(t);
-    var pr=!id&&$('otl-a6')&&$('otl-a6').checked,kp=t.kit&&K(t.kit);save();closeModal(true);draw();toast('✓ '+nid+(id?' modifié':' ajouté')+(t.kit?' (kit '+t.kit+')':''));if(pr)printLabels([nid]);else if(kp&&!id)kitCard(t.kit);}
+    var pr=!id&&$('otl-a6')&&$('otl-a6').checked,kp=t.kit&&K(t.kit);save();closeModal(true);draw();toast('✓ '+nid+(id?' modifié':' ajouté')+(t.kit?' (caisse '+t.kit+')':''));if(pr)printLabels([nid]);else if(kp&&!id)kitCard(t.kit);}
   function delTool(id){var t=T(id);if(!t||t.state==='pret')return;if(!confirm('Supprimer l’outil '+id+' — '+t.des+' ?\n\nSon historique reste dans les pertes / mouvements.'))return;t.deleted=true;touch(t);save();closeModal(true);draw();}
 
   /* ── Étiquettes QR (planche A4) ── */
@@ -32888,11 +32888,11 @@ window.Outillage=(function(){
         return '<div class="l" title="'+esc(t.id+' — '+t.des)+'">'+g.createSvgTag({cellSize:4,margin:2,scalable:true})+'</div>';}).join('');
       // (02/12/2026) QR des kits (à coller sur la caisse), en premier, un peu plus grands, avec le n° du kit en dessous
       var kcells=kl.map(function(k){var g=window.qrcode(0,'M');g.addData(KPFX+k.id);g.make();
-        return '<div class="l k" title="'+esc(kitLbl(k))+'">'+g.createSvgTag({cellSize:4,margin:2,scalable:true})+'<b>KIT '+esc(k.id)+'</b></div>';}).join('');
+        return '<div class="l k" title="'+esc(kitLbl(k))+'">'+g.createSvgTag({cellSize:4,margin:2,scalable:true})+'<b>CAISSE '+esc(k.id)+'</b></div>';}).join('');
       var sz=[[27,'Grand · 27 mm'],[20,'Moyen · 20 mm'],[15,'Petit · 15 mm'],[12,'Mini · 12 mm']];
       var html='<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Etiquettes_outillage</title><style>:root{--s:15mm}body{font-family:Arial,sans-serif;margin:0;background:#DCE7E7}.bar{position:sticky;top:0;background:#0B3B3E;color:#fff;padding:10px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bar button{border:none;border-radius:8px;padding:8px 12px;font-weight:800;cursor:pointer;background:#fff;color:#0F2A2C}.bar .z{background:rgba(255,255,255,.15);color:#fff}.bar .z.on{background:#0B3B3E}.bar small{opacity:.75}'
         +'.pg{width:210mm;margin:10px auto;background:#fff;padding:8mm}.g{display:flex;flex-wrap:wrap;gap:2.5mm}.l{width:calc(var(--s) + 2mm);height:calc(var(--s) + 2mm);border:1px dashed #BBB;display:flex;align-items:center;justify-content:center;break-inside:avoid}.l svg{width:var(--s);height:var(--s);display:block}.l.k{flex-direction:column;width:calc(var(--s) * 1.6 + 4mm);height:auto;padding:2mm 0;gap:1mm}.l.k svg{width:calc(var(--s) * 1.6);height:calc(var(--s) * 1.6)}.l.k b{font:900 9pt Consolas,monospace}.sep{width:100%;height:0;border-top:1px solid #DDD;margin:2mm 0}'
-        +'@page{size:A4;margin:8mm}@media print{body{background:#fff}.bar{display:none}.pg{margin:0;padding:0;width:auto}}</style></head><body><div class="bar"><b>Étiquettes QR — '+(kl.length?kl.length+' kit(s) · ':'')+ls.length+' outil(s)</b><span style="flex:1"></span><small>Taille :</small>'
+        +'@page{size:A4;margin:8mm}@media print{body{background:#fff}.bar{display:none}.pg{margin:0;padding:0;width:auto}}</style></head><body><div class="bar"><b>Étiquettes QR — '+(kl.length?kl.length+' caisse(s) · ':'')+ls.length+' outil(s)</b><span style="flex:1"></span><small>Taille :</small>'
         +sz.map(function(z){return '<button class="z'+(z[0]===15?' on':'')+'" onclick="document.documentElement.style.setProperty(\'--s\',\''+z[0]+'mm\');[].forEach.call(document.querySelectorAll(\'.z\'),function(b){b.classList.remove(\'on\')});this.classList.add(\'on\')">'+z[1]+'</button>';}).join('')
         +'<button onclick="print()">🖨 Imprimer</button></div><div class="pg"><div class="g">'+kcells+(kcells&&cells?'<div class="sep"></div>':'')+cells+'</div></div></body></html>';
       w.document.open();w.document.write(html);w.document.close();
@@ -32946,8 +32946,8 @@ window.Outillage=(function(){
     var ex=peek().tools,nNew=out.filter(function(t){return !ex[t.id]||ex[t.id].deleted;}).length;
     var newKits={};out.forEach(function(t){if(t.kit&&!K(t.kit))newKits[t.kit]=1;});var nkn=Object.keys(newKits).length;
     IMP=out;
-    modal('<div class="otl-mh"><h3>⬆ Importer « '+esc(name)+' »</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div style="font-size:14px"><b>'+out.length+'</b> outil(s) lu(s) : <b style="color:#16A34A">'+nNew+' nouveau(x)</b>, '+(out.length-nNew)+' déjà connu(s) (désignation / référence / quantité mises à jour, sans toucher à qui l’a).'+(nkn?' <b style="color:#0F2A2C">'+nkn+' kit(s) créé(s)</b> : '+esc(Object.keys(newKits).join(', '))+'.':'')+'</div>'
-      +'<div style="max-height:46vh;overflow:auto;margin-top:10px;border:1px solid #DCE7E7;border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr><th style="text-align:left;padding:6px">N°</th><th style="text-align:left;padding:6px">Kit</th><th style="text-align:left;padding:6px">Désignation</th><th style="text-align:left;padding:6px">Référence</th><th style="padding:6px">Qté</th><th></th></tr>'
+    modal('<div class="otl-mh"><h3>⬆ Importer « '+esc(name)+' »</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div style="font-size:14px"><b>'+out.length+'</b> outil(s) lu(s) : <b style="color:#16A34A">'+nNew+' nouveau(x)</b>, '+(out.length-nNew)+' déjà connu(s) (désignation / référence / quantité mises à jour, sans toucher à qui l’a).'+(nkn?' <b style="color:#0F2A2C">'+nkn+' caisse(s) créée(s)</b> : '+esc(Object.keys(newKits).join(', '))+'.':'')+'</div>'
+      +'<div style="max-height:46vh;overflow:auto;margin-top:10px;border:1px solid #DCE7E7;border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr><th style="text-align:left;padding:6px">N°</th><th style="text-align:left;padding:6px">Caisse</th><th style="text-align:left;padding:6px">Désignation</th><th style="text-align:left;padding:6px">Référence</th><th style="padding:6px">Qté</th><th></th></tr>'
       +out.slice(0,300).map(function(t){return '<tr><td style="padding:5px 6px" class="otl-num">'+esc(t.id)+'</td><td style="padding:5px 6px;color:#0F2A2C" class="otl-num">'+esc(t.kit||'')+'</td><td style="padding:5px 6px">'+esc(t.des)+'</td><td style="padding:5px 6px;color:#7C9394">'+esc(t.ref)+'</td><td style="text-align:center">'+t.qty+'</td><td>'+(ex[t.id]&&!ex[t.id].deleted?'<span class="otl-tag otl-oth">connu</span>':'<span class="otl-tag" style="background:#DCFCE7;color:#15803D">nouveau</span>')+'</td></tr>';}).join('')+'</table></div>'
       +'<button class="otl-btn otl-ac otl-big" style="width:100%;margin-top:14px" data-om="impok">✓ Importer '+out.length+' outil(s)</button></div>');}
   function doImport(){if(!IMP)return;var all=D().tools,n=0;IMP.forEach(function(r){var t=all[r.id];if(!t||t.deleted){t={id:r.id,state:'stock',holder:'',since:'',aff:'',ico:'📦'};all[r.id]=t;delete t.deleted;}
