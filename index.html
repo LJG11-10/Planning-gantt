@@ -32071,7 +32071,8 @@ window.Outillage=(function(){
     Object.keys(gp).forEach(function(n){if(!n||del[n])return;var p=gp[n]||{},ty=p.type||'';
       // (01/12/2026, demande de l'utilisateur) seulement les personnes du service Chantier (ELS et intérimaires)
       // (15/12/2026, demande de l'utilisateur) + les Alternants (ils ont aussi leur caisse et leur électroportatif)
-      if(p.service==='els_chantier'&&(ty==='ELS'||ty==='Interim'||ty==='Alternant')&&!(p.archived&&p.archived.at))out[n]={n:n,t:ty==='Interim'?'int':ty==='Alternant'?'alt':'els',end:p.missionEnd||'',gone:false};});
+      if(p.service==='els_chantier'&&(ty==='ELS'||ty==='Interim'||ty==='Alternant')){var ar=(p.archived&&p.archived.at)||'';out[n]={n:n,t:ty==='Interim'?'int':ty==='Alternant'?'alt':'els',end:'',gone:!!ar,arch:ar};}});
+      // (15/12/2026, demande de l'utilisateur) les personnes ARCHIVÉES restent dans la liste (repliées en bas) pour garder leur historique
     tools().concat(kits()).forEach(function(t){if(t.state==='pret'&&t.holder&&!out[t.holder]){var p=gp[t.holder]||{};out[t.holder]={n:t.holder,t:p.type==='Interim'?'int':p.type==='ELS'?'els':p.type==='Alternant'?'alt':'oth',end:'',gone:true,arch:(p.archived&&p.archived.at)||''};}});
     return Object.keys(out).map(function(k){return out[k];}).sort(function(a,b){var o={els:0,alt:1,int:2,oth:3};return (o[a.t]-o[b.t])||natCmp(a.n,b.n);});
   }
@@ -32142,7 +32143,7 @@ window.Outillage=(function(){
   function render(hostId,opt){
     if(!canView())return;css();var h=$(hostId||'otl-w');if(!h)return;S.host=h;
     if(!h._otl){h._otl=1;h.addEventListener('click',onClick);h.addEventListener('input',onInput);h.addEventListener('change',onChange);}
-    if(!S.sel){var ps=people();S.sel=ps.length?ps[0].n:null;}
+    if(!S.sel){var ps=people().filter(function(p){return !p.arch;});S.sel=ps.length?ps[0].n:null;}
     draw();
   }
   function busy(){var ov=$('otl-ov');if(ov&&ov.classList.contains('on'))return true;var a=document.activeElement;return !!(a&&S.host&&S.host.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName));}
@@ -32187,12 +32188,16 @@ window.Outillage=(function(){
     var ps=all.filter(function(p){if(q&&p.n.toLowerCase().indexOf(q)<0)return false;if(S.pf==='els')return p.t==='els';if(S.pf==='int')return p.t==='int';if(S.pf==='alt')return p.t==='alt';if(S.pf==='with')return heldBy(p.n).length>0||kitsOf(p.n).length>0;return true;});
     var x='<div class="otl-split"><div class="otl-card"><div style="padding:12px 12px 8px"><input class="otl-in" id="otl-q" data-oi="q" placeholder="🔍 Rechercher une personne" value="'+esc(S.q)+'">'
       +'<div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap">'+[['all','Tous'],['els','ELS'],['alt','Alternants'],['int','Intérim'],['with','Avec outils']].map(function(f){return '<button class="otl-tab'+(S.pf===f[0]?' on':'')+'" style="padding:4px 10px;font-size:12px" data-oa="pf" data-k="'+f[0]+'">'+f[1]+'</button>';}).join('')+'</div></div><div class="otl-plist">';
-    var grp=null;
-    ps.forEach(function(p){var g=p.t==='els'?'ELS':p.t==='alt'?'ALTERNANTS':p.t==='int'?'INTÉRIMAIRES':'AUTRES (ont encore du matériel)';if(g!==grp){grp=g;x+='<div class="otl-grp">'+g+'</div>';}
-      var n=heldBy(p.n).length,r=riskOf(p),pk=kitsOf(p.n);
-      x+='<div class="otl-prow'+(S.sel===p.n?' on':'')+'" data-oa="psel" data-n="'+esc(p.n)+'"><span class="otl-av" style="background:'+avc(p.n)+'">'+ini(p.n)+'</span><div style="min-width:0;flex:1"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(p.n)+'</div>'
+    var grp=null,act=ps.filter(function(p){return !p.arch;}),arc=ps.filter(function(p){return !!p.arch;});
+    var row=function(p){var n=heldBy(p.n).length,r=riskOf(p),pk=kitsOf(p.n);
+      return '<div class="otl-prow'+(S.sel===p.n?' on':'')+'" data-oa="psel" data-n="'+esc(p.n)+'"'+(p.arch?' style="opacity:.75"':'')+'><span class="otl-av" style="background:'+avc(p.n)+'">'+ini(p.n)+'</span><div style="min-width:0;flex:1"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(p.n)+'</div>'
         +(pk.length?'<div style="font-size:10.5px;color:var(--oa);font-weight:800">🧰 '+pk.map(function(k){return 'Caisse '+esc(k.id);}).join(', ')+'</div>':'')
-        +(r?'<div style="font-size:10.5px;color:var(--ord);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⚠ '+esc(r)+'</div>':'')+'</div><span class="otl-cnt'+(r?' w':'')+'">'+n+'</span></div>';});
+        +(r?'<div style="font-size:10.5px;color:var(--ord);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⚠ '+esc(r)+'</div>':p.arch?'<div class="otl-mut" style="font-size:10.5px">Archivé(e) le '+fd(p.arch)+'</div>':'')+'</div><span class="otl-cnt'+(r?' w':'')+'">'+n+'</span></div>';};
+    act.forEach(function(p){var g=p.t==='els'?'ELS':p.t==='alt'?'ALTERNANTS':p.t==='int'?'INTÉRIMAIRES':'AUTRES (ont encore du matériel)';if(g!==grp){grp=g;x+='<div class="otl-grp">'+g+'</div>';}x+=row(p);});
+    // (15/12/2026, demande de l'utilisateur) personnes archivées : repliées tout en bas (dépliées pendant une recherche ; « Fiche → » depuis À récupérer les déplie)
+    if(arc.length){var op=S.archOpen||!!q;
+      x+='<div class="otl-grp" style="cursor:pointer;display:flex;align-items:center;gap:6px;margin-top:6px" data-oa="archgrp">'+(op?'▾':'▸')+' 🗄 ARCHIVÉES ('+arc.length+')</div>';
+      if(op)arc.forEach(function(p){x+=row(p);});}
     if(!ps.length)x+='<div class="otl-empty">Personne</div>';
     x+='</div></div><div>'+persFiche()+'</div></div>';
     return x;
@@ -32204,7 +32209,7 @@ window.Outillage=(function(){
     var x='<div class="otl-card" style="padding:16px 18px;margin-bottom:12px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="otl-av" style="width:48px;height:48px;font-size:15px;background:'+avc(p.n)+'">'+ini(p.n)+'</span>'
       +'<div style="min-width:0"><div style="font-size:19px;font-weight:900">'+esc(p.n)+'</div><div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap">'+tyTag(p)+(p.arch?'<span class="otl-tag otl-warn">🗄 Archivé(e) le '+fd(p.arch)+'</span>':p.gone?'<span class="otl-tag otl-warn">Plus au Chantier</span>':'')
       +'</div></div>'
-      +(ed?'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn otl-ac otl-big" data-oa="caisse">🧰 Attribuer une caisse</button><button class="otl-btn otl-ac otl-big" data-oa="scan-give">＋ Ajouter Outil</button><button class="otl-btn otl-gn otl-big" data-oa="scan-back"'+(allHeld.length||pk.length?'':' disabled')+'>↩ Retours</button></div>':'')+'</div></div>';
+      +(ed?'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">'+(p.arch?'':'<button class="otl-btn otl-ac otl-big" data-oa="caisse">🧰 Attribuer une caisse</button><button class="otl-btn otl-ac otl-big" data-oa="scan-give">＋ Ajouter Outil</button>')+'<button class="otl-btn otl-gn otl-big" data-oa="scan-back"'+(allHeld.length||pk.length?'':' disabled')+'>↩ Retours</button></div>':'')+'</div></div>';
     if(r&&(allHeld.length||pk.length))x+='<div class="otl-alert otl-a-rd"><b>⚠ '+esc(r)+'</b> — il a encore '+(pk.length?'<b>'+pk.length+' caisse(s)</b>'+(held.length?' et ':''):'')+(held.length?'<b>'+held.length+' outil(s)</b>':'')+'. Récupérez-les'+(ed?' (« ↩ Restitution de la caisse » / « 🏁 Départ / fin de mission »)':'')+'.</div>';
     // (02/12/2026) ses kits : n° fixe, seule la personne change ; contrôle / reprise = scan + signature
     pk.forEach(function(k){var kt=kitTools(k.id),abs=kt.filter(function(t){return !(t.state==='pret'&&t.holder===p.n);}),lc=k.lastCheck;
@@ -32306,8 +32311,9 @@ window.Outillage=(function(){
       case 'tf':S.tf=k;draw();break;
       case 'lyr':S.lyr=+k;draw();break;
       case 'psel':S.sel=n;draw();break;
-      case 'goto':S.tab='pers';S.sel=n;S.pf='all';S.q='';S._scrollSel=true;closeModal(true);draw();break;
+      case 'goto':S.tab='pers';S.sel=n;S.pf='all';S.q='';S._scrollSel=true;if((P(n)||{}).arch)S.archOpen=true;closeModal(true);draw();break;
       case 'depart2':S.sel=n;departAsk();break;
+      case 'archgrp':S.archOpen=!S.archOpen;draw();break;
       case 'histclr':histClear('p',n);break;
       case 'scan-info':openScan('info');break;
       case 'scan-give':openScan('give');break;
@@ -32360,7 +32366,7 @@ window.Outillage=(function(){
       case 'ret':closeModal(true);retOne(id);break;
       case 'lost':lostAsk(id);break;
       case 'found':closeModal(true);foundOne(id);break;
-      case 'goto':S.tab='pers';S.sel=b.getAttribute('data-n');S.pf='all';S.q='';S._scrollSel=true;closeModal();break;
+      case 'goto':S.tab='pers';S.sel=b.getAttribute('data-n');S.pf='all';S.q='';S._scrollSel=true;if((P(S.sel)||{}).arch)S.archOpen=true;closeModal();break;
       case 'give1':closeModal(true);giveFromCard(id);break;
       case 'label1':printLabels([id]);break;
       case 'edit':editTool(id);break;
