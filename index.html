@@ -32378,6 +32378,8 @@ window.Outillage=(function(){
       case 'kit':kitCard(id);break;
       case 'tool1':toolCard(id);break;
       case 'mdlok':modelSave(id);break;
+      case 'mdladd':(function(){var tb=$('otl-mtb');if(!tb)return;var tmp=document.createElement('tbody');tmp.innerHTML=mdlRowHtml({n:'',des:'',ref:'',qty:1},true);var tr=tmp.firstChild;tb.appendChild(tr);tr.scrollIntoView({block:'nearest'});tr.querySelector('.otl-md').focus();})();break;
+      case 'mdlrm':(function(){var tr=b.closest('tr');if(tr)tr.remove();})();break;
       case 'mdldel':modelDel(id);break;
       case 'mdlimpok':modelImportDo();break;
       case 'cspick':caisseAsk(id);break;
@@ -32648,13 +32650,37 @@ window.Outillage=(function(){
       if(!o.ex&&models().some(function(m){return m.pfx===pf;})){bad+=pf+' ';return;}
       var m=o.ex?all[o.ex]:{id:uid('mo'),pfx:pf};m.name=nm;m.src=o.sheet;m.ico=o.ico;m.items=o.items;delete m.deleted;touch(m);all[m.id]=m;n++;});
     MIMP=null;save();closeModal(true);S.tab='kits';draw();toast('✓ '+n+' modèle(s) enregistré(s)'+(bad?' — préfixe déjà pris : '+bad:''));}
+  // (15/12/2026, demande de l'utilisateur) fiche d'un modèle MODIFIABLE : nom, préfixe, et chaque ligne (désignation, référence, quantité), ajout / retrait de lignes.
+  // Le n° d'une ligne (it.n) ne change jamais (il sert au n° des outils : CI-01-05) ; une ligne ajoutée prend le n° suivant.
+  function mdlRowHtml(it,ed){var dis=ed?'':' disabled';
+    return '<tr class="otl-mrow" data-n="'+(it.n||'')+'"><td class="otl-num" style="width:34px">'+(it.n||'＋')+'</td>'
+      +'<td><input class="otl-in otl-md" style="padding:6px 9px;font-weight:700" value="'+esc(it.des||'')+'" placeholder="Désignation"'+dis+'></td>'
+      +'<td style="width:150px"><input class="otl-in otl-mr" style="padding:6px 9px" value="'+esc(it.ref||'')+'" placeholder="Référence"'+dis+'></td>'
+      +'<td style="width:64px"><input class="otl-in otl-mq" type="number" min="1" style="padding:6px 6px" value="'+(it.qty||1)+'"'+dis+'></td>'
+      +(ed?'<td style="width:34px"><button class="otl-btn otl-gh otl-sm" title="Retirer cette ligne" data-om="mdlrm">✕</button></td>':'')+'</tr>';}
   function modelCard(id){var mo=MO(id);if(!mo)return;var ed=canEdit(),ks=kits().filter(function(k){return k.model===id;});
     modal('<div class="otl-mh"><div class="otl-kico">'+(mo.ico||'🧰')+'</div><div><h3>'+esc(mo.name)+'</h3><div class="otl-mut">Modèle · préfixe '+esc(mo.pfx)+' · '+mo.items.length+' outils · '+ks.length+' caisse(s) créée(s)</div></div><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb">'
-      +(ed?'<div class="otl-f">NOM DU MODÈLE<input id="otl-mon" value="'+esc(mo.name)+'"></div>':'')
+      +(ed?'<div class="otl-g2"><div class="otl-f">NOM DU MODÈLE<input id="otl-mon" value="'+esc(mo.name)+'"></div><div class="otl-f">PRÉFIXE DES CAISSES<input id="otl-mop" value="'+esc(mo.pfx)+'"'+(ks.length?' disabled title="Des caisses portent déjà ce préfixe"':'')+'></div></div>':'')
       +(ks.length?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+ks.map(function(k){return '<button class="otl-btn otl-gh otl-sm" data-om="kit" data-id="'+esc(k.id)+'">'+esc(k.id)+(k.state==='pret'?' · '+esc(k.holder):' · en stock')+'</button>';}).join('')+'</div>':'')
-      +'<div style="margin-top:12px;border:1px solid var(--ob);border-radius:12px;overflow:auto;max-height:46vh"><table><tr><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th></tr>'+mo.items.map(function(t){return '<tr><td class="otl-num">'+t.n+'</td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref||'')+'</td><td>'+(t.qty||1)+'</td></tr>';}).join('')+'</table></div>'
-      +(ed?'<div style="display:flex;gap:8px;margin-top:12px">'+(ks.length?'':'<button class="otl-btn otl-rd" data-om="mdldel" data-id="'+esc(id)+'">🗑 Supprimer</button>')+'<button class="otl-btn otl-ac otl-big" style="flex:1" data-om="mdlok" data-id="'+esc(id)+'">Enregistrer</button></div><div class="otl-mut" style="margin-top:6px">Pour changer le contenu : réimportez le fichier Excel.</div>':'')+'</div>');}
-  function modelSave(id){var mo=MO(id);if(!mo)return;var v=$('otl-mon').value.trim();if(v){mo.name=v;touch(mo);save();}closeModal(true);draw();}
+      +'<div style="margin-top:12px;border:1px solid var(--ob);border-radius:12px;overflow:auto;max-height:46vh"><table id="otl-mtb"><tr><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th>'+(ed?'<th></th>':'')+'</tr>'+mo.items.map(function(t){return mdlRowHtml(t,ed);}).join('')+'</table></div>'
+      +(ed?'<button class="otl-btn otl-gh" style="margin-top:8px" data-om="mdladd">＋ Ajouter une ligne</button>'
+        +(ks.length?'<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" id="otl-mapply" checked> Appliquer aussi aux '+ks.length+' caisse(s) déjà créée(s) (désignations, références, quantités, lignes ajoutées)</label>':'')
+        +'<div style="display:flex;gap:8px;margin-top:12px">'+(ks.length?'':'<button class="otl-btn otl-rd" data-om="mdldel" data-id="'+esc(id)+'">🗑 Supprimer</button>')+'<button class="otl-btn otl-ac otl-big" style="flex:1" data-om="mdlok" data-id="'+esc(id)+'">Enregistrer</button></div>'
+        +'<div class="otl-mut" style="margin-top:6px">Une ligne retirée du modèle n’est pas retirée des caisses déjà créées (à faire depuis la caisse).</div>':'')+'</div>');}
+  function modelSave(id){var mo=MO(id);if(!mo||!canEdit())return;var v=$('otl-mon').value.trim();if(!v){alert('Le nom du modèle est obligatoire.');return;}
+    var rows=[].slice.call(document.querySelectorAll('#otl-mtb .otl-mrow')),mx=0;mo.items.forEach(function(it){mx=Math.max(mx,+it.n||0);});
+    var items=[],bad=0;rows.forEach(function(r){var des=r.querySelector('.otl-md').value.trim(),ref=r.querySelector('.otl-mr').value.trim(),q=Math.max(1,parseInt(r.querySelector('.otl-mq').value,10)||1);
+      if(!des){if(ref)bad++;return;}var n=+r.getAttribute('data-n')||(++mx);items.push({n:n,des:des,ref:ref,qty:q});});
+    if(bad){alert(bad+' ligne(s) sans désignation : remplissez-la ou retirez la ligne.');return;}
+    if(!items.length){alert('Le modèle doit garder au moins une ligne.');return;}
+    var pe=$('otl-mop');if(pe&&!pe.disabled){var p=pe.value.trim().toUpperCase().replace(/[^A-Z0-9]+/g,'');if(!p){alert('Le préfixe est obligatoire.');return;}
+      if(models().some(function(m){return m.id!==mo.id&&m.pfx===p;})){alert('Le préfixe « '+p+' » est déjà pris par un autre modèle.');return;}mo.pfx=p;}
+    mo.name=v;mo.items=items;touch(mo);
+    var ap=$('otl-mapply'),nk=0,nt=0;if(ap&&ap.checked)kits().filter(function(k){return k.model===id;}).forEach(function(k){nk++;
+      var all=D().tools;items.forEach(function(it){var tid=k.id+'-'+String(it.n).padStart(2,'0'),t=all[tid];
+        if(t&&!t.deleted&&t.kit===k.id){if(t.des!==it.des||t.ref!==it.ref||(t.qty||1)!==it.qty){t.des=it.des;t.ref=it.ref;t.qty=it.qty;touch(t);nt++;}}
+        else if(!t||t.deleted){t={id:tid,kit:k.id,des:it.des,ref:it.ref,qty:it.qty,ico:mo.ico==='⚡'?'⚡':'🔧',state:k.state==='pret'?'pret':'stock',holder:k.state==='pret'?k.holder:'',since:k.state==='pret'?nowIso():'',aff:k.state==='pret'?(k.aff||''):''};all[tid]=t;touch(t);nt++;}});});
+    save();closeModal(true);draw();toast('✓ Modèle « '+v+' » enregistré ('+items.length+' ligne(s))'+(nk?' · '+nt+' outil(s) mis à jour dans '+nk+' caisse(s)':''));}
   function modelDel(id){var mo=MO(id);if(!mo)return;if(kits().some(function(k){return k.model===id;})){alert('Des caisses viennent de ce modèle.');return;}if(!confirm('Supprimer le modèle « '+mo.name+' » ?'))return;mo.deleted=true;touch(mo);save();closeModal(true);draw();}
   // Fiche d'une personne → « 🧰 Attribuer une caisse » : choisir le modèle (présélectionné selon son type), puis une caisse en stock de ce modèle ou une NOUVELLE.
   function caisseAsk(moId){if(!canEdit())return;var p=S.sel&&P(S.sel);if(!p){alert('Choisissez d’abord une personne.');return;}
