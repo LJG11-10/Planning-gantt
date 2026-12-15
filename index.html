@@ -32148,8 +32148,12 @@ window.Outillage=(function(){
   function busy(){var ov=$('otl-ov');if(ov&&ov.classList.contains('on'))return true;var a=document.activeElement;return !!(a&&S.host&&S.host.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName));}
   function refresh(){if(S.host&&S.host.isConnected&&S.host.offsetParent&&!busy())draw();}
   function leave(){stopCam();closeModal(true);}
+  // (15/12/2026, demande de l'utilisateur) « Caisse alternant-ELS » s'appelle « Caisse ELS / Alternant » (modèle ET caisses déjà créées ; une fois, au 1er affichage par quelqu'un qui peut modifier)
+  function niceModelName(n){return /^caisse alternant\s*[-\/]?\s*els$/.test(nrm(n))?'Caisse ELS / Alternant':n;}
+  function fixModelNames(){if(!canEdit())return;var ch=0;models().forEach(function(mo){var v=niceModelName(mo.name);if(v!==mo.name){var old=mo.name;mo.name=v;touch(mo);ch++;
+      kits().forEach(function(k){if(k.model===mo.id&&(!k.name||k.name===old)){k.name=v;touch(k);}});}});if(ch)save();}
   function draw(){
-    var h=S.host;if(!h)return;var rec=toRecover().length;
+    var h=S.host;if(!h)return;try{fixModelNames();}catch(e){}var rec=toRecover().length;
     var x='<div class="otl"><div class="otl-hd"><div><h2>🧰 Outillage</h2></div>'
       +'<span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn" style="background:#0B3B3E;color:#fff" data-oa="scan-info">🔍 Trouver un outil</button></span></div>'
       +kpis()
@@ -32634,7 +32638,7 @@ window.Outillage=(function(){
       var title=String((rows[0]||[]).filter(function(v){return String(v).trim();})[0]||'').trim();
       var nm=sn.trim().toLowerCase().replace(/(^|[\s\-\/])(\S)/g,function(a,b,ch){return b+ch.toUpperCase();}).replace(/\bEls\b/g,'ELS').replace(/^Electro\b/,'Électroportatif').replace(/Interim/,'intérim').replace(/Alternant/,'alternant').replace(/^Caisse /,'Caisse ');
       var ex=models().filter(function(m){return m.src===sn;})[0];
-      out.push({sheet:sn,title:title,name:ex?ex.name:nm,pfx:ex?ex.pfx:'',ico:/electro/i.test(nrm(sn))?'⚡':'🧰',items:items,ex:ex?ex.id:''});});
+      out.push({sheet:sn,title:title,name:ex?ex.name:niceModelName(nm),pfx:ex?ex.pfx:'',ico:/electro/i.test(nrm(sn))?'⚡':'🧰',items:items,ex:ex?ex.id:''});});
     if(!out.length){alert('Aucune feuille avec une colonne « Désignation » dans « '+fname+' ».');return;}
     var used={};models().forEach(function(m){used[m.pfx]=1;});out.forEach(function(o){if(!o.pfx){var p=modelPfx(o.name),q=p,i=2;while(used[q])q=p+(i++);o.pfx=q;used[q]=1;}});
     MIMP=out;
@@ -32675,7 +32679,8 @@ window.Outillage=(function(){
     if(!items.length){alert('Le modèle doit garder au moins une ligne.');return;}
     var pe=$('otl-mop');if(pe&&!pe.disabled){var p=pe.value.trim().toUpperCase().replace(/[^A-Z0-9]+/g,'');if(!p){alert('Le préfixe est obligatoire.');return;}
       if(models().some(function(m){return m.id!==mo.id&&m.pfx===p;})){alert('Le préfixe « '+p+' » est déjà pris par un autre modèle.');return;}mo.pfx=p;}
-    mo.name=v;mo.items=items;touch(mo);
+    var oldNm=mo.name;mo.name=v;mo.items=items;touch(mo);
+    if(oldNm!==v)kits().forEach(function(k){if(k.model===id&&(!k.name||k.name===oldNm)){k.name=v;touch(k);}});
     var ap=$('otl-mapply'),nk=0,nt=0;if(ap&&ap.checked)kits().filter(function(k){return k.model===id;}).forEach(function(k){nk++;
       var all=D().tools;items.forEach(function(it){var tid=k.id+'-'+String(it.n).padStart(2,'0'),t=all[tid];
         if(t&&!t.deleted&&t.kit===k.id){if(t.des!==it.des||t.ref!==it.ref||(t.qty||1)!==it.qty){t.des=it.des;t.ref=it.ref;t.qty=it.qty;touch(t);nt++;}}
