@@ -11211,46 +11211,27 @@ function dbBuildPlanningGrid(){
   persons=persons.filter(function(n){return !wpIsHidden(n,selWk);})
     .concat(persons.filter(function(n){return wpIsHidden(n,selWk);}));
   var html='<div style="background:var(--bg2);border-radius:var(--r2);padding:20px 24px">';
-  var _activeTasks=[];
-  Object.keys(STORE.projects).forEach(function(affT){
-    var projT=STORE.projects[affT];if(!projT||projT.closed)return;
-    (projT.data||[]).filter(function(r){return r.t==='act'&&r.s&&!r.done&&r.s<=selWk&&(r.e||r.s)>=selWk;}).forEach(function(actT){
-      _activeTasks.push({aff:affT,act:actT,ph:PH_get(actT.pk)});
-    });
-  });
-  if(_activeTasks.length){
-    html+='<div style="margin-bottom:14px;padding:10px 14px;background:var(--bg2);border-radius:var(--r2);border:1px solid var(--bd)">';
-    html+='<div style="font-size:10px;font-weight:800;color:var(--tx2);letter-spacing:.5px;margin-bottom:10px">\uD83D\uDCCB T\u00C2CHES ACTIVES S'+isoWeekOf(selWk)+'</div>';
-    // Grouper par affaire
-    var _taskByAff={};
-    _activeTasks.forEach(function(t){
-      if(!_taskByAff[t.aff])_taskByAff[t.aff]=[];
-      _taskByAff[t.aff].push(t);
-    });
-    Object.keys(_taskByAff).sort().forEach(function(aff){
-      var tasks=_taskByAff[aff];
-      var ph0=tasks[0].ph;
+  // (15/12/2026, demande de l'utilisateur : « les tâches en haut ne servent à rien ») : seulement les CHANTIERS EN COURS,
+  // = affaires non archivées qui ont une tâche de la phase Chantier (_phCat) non terminée dans la semaine affichée. Pas de tâches.
+  var _chAff=Object.keys(STORE.projects).filter(function(affT){
+    var projT=STORE.projects[affT];if(!projT||projT.closed)return false;
+    return (projT.data||[]).some(function(r){return r.t==='act'&&r.s&&!r.done&&r.s<=selWk&&(r.e||r.s)>=selWk&&typeof _phCat==='function'&&_phCat(r.pk)==='CHANTIER';});
+  }).sort();
+  var _chE=function(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});};
+  if(_chAff.length){
+    html+='<div style="margin-bottom:14px;padding:10px 14px;border-radius:var(--r2);border:1px solid var(--bd);background:#fff">';
+    html+='<div style="font-size:10px;font-weight:800;color:var(--tx2);letter-spacing:.5px;margin-bottom:8px">\uD83C\uDFD7 CHANTIERS EN COURS S'+isoWeekOf(selWk)+' \u00B7 '+_chAff.length+'</div>';
+    html+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    _chAff.forEach(function(aff){
       var ac0=affColor(aff);
-      html+='<div style="margin-bottom:10px">';
-      var _affInf2=(STORE.projects[aff]&&STORE.projects[aff].infos)||{};
-      var _affNum=(_affInf2.numeroClient?_affInf2.numeroClient+' | ':'')+aff;
-      var _affLib=_affInf2.libelle?_affInf2.libelle:'';
-      html+='<div style="margin-bottom:5px">';
-      html+='<span style="font-size:10px;font-weight:800;color:#fff;padding:2px 8px;background:'+ac0.h+';border-radius:4px;display:inline-block">'+_affNum+'</span>';
-      if(_affLib)html+='<span style="font-size:9px;color:var(--tx3);margin-left:6px;font-weight:600">'+_affLib+'</span>';
+      var _inf=(STORE.projects[aff]&&STORE.projects[aff].infos)||{};
+      var _num=(_inf.numeroClient?_inf.numeroClient+' | ':'')+aff;
+      html+='<div style="display:flex;align-items:center;gap:8px;background:'+ac0.f+';border:1px solid '+ac0.xl+';border-left:4px solid '+ac0.h+';border-radius:8px;padding:6px 12px">';
+      html+='<span style="font-size:11px;font-weight:800;color:'+ac0.xd+'">'+_chE(_num)+'</span>';
+      if(_inf.libelle)html+='<span style="font-size:11px;font-weight:600;color:var(--tx2)">'+_chE(_inf.libelle)+'</span>';
       html+='</div>';
-      html+='<div style="display:flex;flex-wrap:wrap;gap:5px">';
-      tasks.forEach(function(t){
-        var ph=t.ph;
-        var ps=(t.act.p||[]).filter(function(p){return p.name&&p.name.trim();}).map(function(p){return p.name;}).join(', ');
-        html+='<div style="background:'+ac0.f+';border:1px solid '+ac0.xl+';border-left:3px solid '+ac0.h+';border-radius:6px;padding:5px 10px;font-size:11px">';
-        html+='<div style="font-weight:700;color:'+ac0.xd+'">'+t.act.lb+'</div>';
-        if(ps)html+='<div style="font-size:9px;color:'+ac0.xd+';opacity:.8">\uD83D\uDC64 '+ps+'</div>';
-        html+='</div>';
-      });
-      html+='</div></div>';
     });
-    html+='</div>';
+    html+='</div></div>';
   }
   html+='<div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;padding-bottom:14px;border-bottom:2px solid var(--bd)">';
   html+='<span style="font-size:22px">&#128197;</span>';
