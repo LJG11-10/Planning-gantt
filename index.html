@@ -32155,7 +32155,7 @@ window.Outillage=(function(){
     var ks=kits(),kout=ks.filter(function(k){return k.state==='pret';}).length;
     return '<div class="otl-kpis"><div class="otl-kpi"><b>'+kout+' <small style="font-size:14px;color:var(--ot3)">/ '+ks.length+'</small></b><span>KITS DONNÉS</span></div>'
       +'<div class="otl-kpi"><b>'+ts.filter(function(t){return t.state!=='perdu';}).length+'</b><span>OUTILS AU PARC</span></div>'
-      +'<div class="otl-kpi"><b style="color:var(--oa)">'+out+'</b><span>CHEZ DES PERSONNES</span></div>'
+      +'<div class="otl-kpi"><b style="color:var(--oa)">'+out+'</b><span>ATTRIBUÉS</span></div>'
       +'<div class="otl-kpi"><b style="color:var(--ogn)">'+stock+'</b><span>EN STOCK</span></div>'
       +'<div class="otl-kpi"><b style="color:'+(rec?'var(--ord)':'var(--ogn)')+'">'+rec+'</b><span>PERSONNES À RÉCUPÉRER</span></div>'
       +'<div class="otl-kpi"><b style="color:var(--ord)">'+lost+'</b><span>PERDUS EN '+yr+'</span></div></div>';
