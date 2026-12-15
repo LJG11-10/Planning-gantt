@@ -32061,11 +32061,24 @@ window.Outillage=(function(){
   function avc(n){return typeof personAvatarColor==='function'?personAvatarColor(n):'#0F2A2C';}
   function affs(){return Object.keys(STORE.projects||{}).filter(function(k){return !STORE.projects[k].closed;}).sort();}
   // (15/12/2026, demande de l'utilisateur) affaire proposée = celle de la personne dans le Planning réunion AUJOURD'HUI
-  // (sinon l'affaire la plus présente de sa semaine ; sinon l'affaire affichée). Toujours modifiable dans la liste.
-  function wpAffOf(nm){try{var t=TODAY;if(!t||!nm)return '';var wk=(STORE.weekPlan||{})[t.w]||{},ok=function(a){return a&&STORE.projects&&STORE.projects[a]&&!STORE.projects[a].closed;};
-      var day=function(di){var v=wk[nm+'::'+di];v=Array.isArray(v)?v:(v?[v]:[]);for(var i=0;i<v.length;i++)if(v[i]&&ok(v[i].aff))return v[i].aff;return '';};
-      var di=Math.max(0,Math.min(4,+t.di||0)),a=day(di);if(a)return a;
-      var cnt={};for(var d=0;d<7;d++){var x=day(d);if(x)cnt[x]=(cnt[x]||0)+1;}var best='';Object.keys(cnt).forEach(function(k){if(!best||cnt[k]>cnt[best])best=k;});return best;}catch(e){return '';}}
+  // (sinon l'affaire affichée). Toujours modifiable dans la liste.
+  // (15/12/2026, 2e passe) affaire du JOUR dans le Planning réunion : lundi → case du lundi, mercredi → case du mercredi…
+  // (samedi / dimanche → vendredi). Nom comparé sans casse / accents / espaces en trop ; une case « tâche » sans affaire est ignorée.
+  var WPDN=['lundi','mardi','mercredi','jeudi','vendredi'];
+  function wpToday(){var t=null;try{t=TODAY;}catch(e){}if(t)return {w:t.w,di:Math.max(0,Math.min(4,+t.di||0))};
+    try{var d=new Date(),w=Math.floor(_daysBetween(W1_2025,d)/7)+1;return {w:w,di:4};}catch(e){return null;}}
+  function wpAffInfo(nm){try{var t=wpToday();if(!t||!nm)return null;var wk=(STORE.weekPlan||{})[t.w]||{},nn=nrm(nm),pd='::'+t.di;
+      var ok=function(a){return a&&STORE.projects&&STORE.projects[a]&&!STORE.projects[a].closed;};
+      var keys=Object.keys(wk).filter(function(k){return k.slice(-pd.length)===pd&&nrm(k.slice(0,k.length-pd.length))===nn;});
+      for(var j=0;j<keys.length;j++){var v=wk[keys[j]];v=Array.isArray(v)?v:(v?[v]:[]);
+        for(var i=0;i<v.length;i++){var a=v[i]&&(v[i].aff||v[i].affId);if(ok(a))return {aff:a,day:WPDN[t.di]};}}
+      return null;}catch(e){return null;}}
+  function wpAffOf(nm){var i=wpAffInfo(nm);return i?i.aff:'';}
+  // Bloc « Affaire » des fenêtres d'attribution : affaire du Planning réunion affichée d'office (pas de question),
+  // « changer » pour la choisir à la main. st = KC ou SC (st.aff, st.affEdit).
+  function affPickHtml(st,nm){var inf=wpAffInfo(nm);
+    if(inf&&!st.affEdit&&st.aff===inf.aff)return '<span class="otl-mut" style="margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap">📅 Affaire <b style="color:#0F2A2C">'+esc(affLbl(inf.aff))+'</b> <span style="font-size:11px">(Planning réunion de '+inf.day+')</span><input type="hidden" id="otl-aff" value="'+esc(inf.aff)+'"><a href="javascript:void 0" data-om="affchg" style="font-size:11px;color:var(--oa);font-weight:700">changer</a></span>';
+    return '<label class="otl-mut" style="margin-left:auto;display:flex;gap:6px;align-items:center">Affaire <select id="otl-aff" class="otl-in" style="width:auto;padding:5px 8px"><option value="">— Dépôt / sans affaire —</option>'+affs().map(function(a){return '<option value="'+esc(a)+'"'+(a===st.aff?' selected':'')+'>'+esc(affLbl(a))+'</option>';}).join('')+'</select></label>';}
   function defAff(nm){var a=wpAffOf(nm);if(a)return a;return (STORE.current&&STORE.projects[STORE.current]&&!STORE.projects[STORE.current].closed)?STORE.current:'';}
   function affLbl(k){return k?(typeof getAffLabelShort==='function'?getAffLabelShort(k):k):'';}
   function nextId(kid){
@@ -32388,6 +32401,7 @@ window.Outillage=(function(){
       case 'ret':closeModal(true);retOne(id);break;
       case 'lost':lostAsk(id);break;
       case 'found':closeModal(true);foundOne(id);break;
+      case 'affchg':if($('otl-kcl')&&KC.mode==='give'){KC.affEdit=true;drawKC();}else{SC.affEdit=true;drawList();}break;
       case 'kfound':(function(){var t=T(id),kid=t&&t.kit;foundOne(id);if(kid)kitCard(kid);})();break;
       case 'goto':S.tab='pers';S.sel=b.getAttribute('data-n');S.pf='all';S.q='';S._scrollSel=true;if((P(S.sel)||{}).arch)S.archOpen=true;closeModal();break;
       case 'give1':closeModal(true);giveFromCard(id);break;
@@ -32461,7 +32475,7 @@ window.Outillage=(function(){
   function openScan(mode,pre,preKits){
     if(mode!=='info'&&!canEdit())return;
     var p=S.sel&&P(S.sel);if(mode!=='info'&&!p){alert('Choisissez d’abord une personne.');return;}
-    SC.mode=mode;SC.list=[];SC.last='';SC.aff=mode==='give'&&p?defAff(p.n):((STORE.current&&STORE.projects[STORE.current]&&!STORE.projects[STORE.current].closed)?STORE.current:'');SC.affWp=mode==='give'&&p&&!!wpAffOf(p.n);
+    SC.mode=mode;SC.list=[];SC.last='';SC.aff=mode==='give'&&p?defAff(p.n):((STORE.current&&STORE.projects[STORE.current]&&!STORE.projects[STORE.current].closed)?STORE.current:'');SC.affEdit=false;
     var title=mode==='give'?'＋ Attribuer à '+esc(p.n):mode==='back'?'↩ Restitution — '+esc(p.n):'🔍 Trouver un outil';
     var sub=mode==='give'?'Tapez le n° d’une caisse (tout son contenu d’un coup) ou le n° / la référence de chaque outil. La personne signe à la fin.':mode==='back'?'Tapez le n° de chaque outil restitué. Ce qui n’est pas ajouté reste attribué à la personne. La personne signe à la fin.':'Tapez le n°, la référence ou le nom d’un outil ou d’une caisse pour savoir où il est.';
     modal('<div class="otl-mh"><h3>'+title+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:12px">'+sub+'</div>'
@@ -32530,7 +32544,7 @@ window.Outillage=(function(){
     var el=$('otl-scl');if(!el)return;var okl=SC.list.filter(function(x){return x.ok;}),p=S.sel;
     var n=okl.reduce(function(s,x){return s+(x.kit?kitTools(x.kit).filter(function(t){return t.state!=='perdu';}).length:1);},0),nk=okl.filter(function(x){return x.kit;}).length;
     var x='<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="font-size:14px">'+(SC.mode==='give'?'À lui donner':'Outils rendus')+' ('+(nk?nk+' caisse(s) · ':'')+n+' outil(s))</b>';
-    if(SC.mode==='give')x+='<label class="otl-mut" style="margin-left:auto;display:flex;gap:6px;align-items:center">Affaire <select id="otl-aff" class="otl-in" style="width:auto;padding:5px 8px"><option value="">— Dépôt / sans affaire —</option>'+affs().map(function(k){return '<option value="'+esc(k)+'"'+(k===SC.aff?' selected':'')+'>'+esc(affLbl(k))+'</option>';}).join('')+'</select>'+(SC.aff&&S.sel&&SC.aff===wpAffOf(S.sel)?'<span style="font-size:11px;color:var(--oa);font-weight:700">📅 d’après le Planning réunion</span>':'')+'</label>';
+    if(SC.mode==='give')x+=affPickHtml(SC,p);
     x+='</div><div id="otl-smsg" style="font-size:12px;font-weight:700;min-height:16px;margin-bottom:4px"></div>';
     if(!SC.list.length)x+='<div style="border:2px dashed #DCE7E7;border-radius:12px;padding:30px;text-align:center;color:#7C9394">Aucun outil ajouté pour l’instant</div>';
     SC.list.forEach(function(it,i){
@@ -32758,7 +32772,7 @@ window.Outillage=(function(){
     if(!canEdit())return;var k=K(id);if(!k)return;stopCam();
     KC.id=id;KC.mode=mode==='ret'?'ret':mode==='give'?'give':'ctl';KC.pres={};SC.last='';
     // (15/12/2026, demande de l'utilisateur) ATTRIBUTION d'une caisse = même contrôle qu'à la restitution : on coche ce qui est présent, la personne signe « reçu + engagement à tout restituer »
-    if(KC.mode==='give'){if(!S.sel||!P(S.sel)){alert('Choisissez d’abord la personne dans « Par personne ».');return;}KC.aff=defAff(S.sel);KC.affWp=!!wpAffOf(S.sel);}
+    if(KC.mode==='give'){if(!S.sel||!P(S.sel)){alert('Choisissez d’abord la personne dans « Par personne ».');return;}KC.aff=defAff(S.sel);KC.affEdit=false;}
     var who=KC.mode==='give'?S.sel:(k.state==='pret'?k.holder:'');
     var title=(KC.mode==='give'?'🧰 Attribuer : ':KC.mode==='ret'?'↩ Restitution : ':'🔍 Contrôle : ')+esc(kitLbl(k))+(who?' — '+esc(who):'');
     modal('<div class="otl-mh"><h3>'+title+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:12px">'+(KC.mode==='give'?'Cochez chaque outil présent dans la caisse au moment de la remise (bouton « Présent », ou tapez son n° à gauche). Ce qui n’est pas coché est noté « absent » et n’est pas remis.':'Cochez chaque outil présent dans la caisse (bouton « Présent », ou tapez son n° à gauche). Ce qui n’est pas coché apparaît en rouge, « manquant ».')+'</div>'
@@ -32784,7 +32798,7 @@ window.Outillage=(function(){
     var give=KC.mode==='give',who=give?S.sel:(k.state==='pret'?k.holder:''),ls=kcList(),found=kitTools(KC.id).filter(function(t){return t.state==='perdu'&&KC.pres[t.id];});
     var miss=ls.filter(function(t){return !KC.pres[t.id];}),np=ls.length-miss.length+found.length;
     var ae=$('otl-aff');if(ae)KC.aff=ae.value;
-    var x=(give?'<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><label class="otl-mut" style="display:flex;gap:6px;align-items:center">Affaire <select id="otl-aff" class="otl-in" style="width:auto;padding:5px 8px"><option value="">— Dépôt / sans affaire —</option>'+affs().map(function(a){return '<option value="'+esc(a)+'"'+(a===KC.aff?' selected':'')+'>'+esc(affLbl(a))+'</option>';}).join('')+'</select>'+(KC.aff&&KC.aff===wpAffOf(S.sel)?'<span style="font-size:11px;color:var(--oa);font-weight:700">📅 d’après le Planning réunion</span>':'')+'</label></div>':'')
+    var x=(give?'<div style="display:flex;justify-content:flex-end;margin-bottom:8px">'+affPickHtml(KC,who)+'</div>':'')
       +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:15px;color:'+(miss.length?'var(--ord)':'var(--ogn)')+'">'+(miss.length?'✓ '+np+' présent(s) — ⚠ '+miss.length+(give?' absent(s)':' manquant(s)'):'✓ Caisse complète ('+np+')')+'</b>'+(miss.length?'<button class="otl-btn otl-gh otl-sm" style="margin-left:auto" data-om="kall">✓ Tout est présent</button>':'')+'</div><div id="otl-kmsg" style="font-size:12px;font-weight:700;min-height:16px;margin-bottom:4px"></div>';
     ls.concat(found).forEach(function(t){var ok=!!KC.pres[t.id],nm='otl-km-'+t.id;
       var elsewhere=t.state==='pret'&&who&&t.holder!==who?' <span class="otl-tag otl-warn">attribué à '+esc(t.holder)+'</span>':t.state==='stock'&&who&&!give?' <span class="otl-tag otl-oth">en stock</span>':t.state==='perdu'?' <span class="otl-tag otl-warn">était perdu</span>':'';
