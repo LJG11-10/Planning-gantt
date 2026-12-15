@@ -32155,7 +32155,12 @@ window.Outillage=(function(){
       +kpis()
       +'<div class="otl-tabs">'+[['pers','👷 Par personne'],['kits','🧰 Caisses'],['tools','🔧 Outils'],['suivi','⚠ À récupérer & pertes']].map(function(t){return '<button class="otl-tab'+(S.tab===t[0]?' on':'')+'" data-oa="tab" data-k="'+t[0]+'">'+t[1]+(t[0]==='suivi'&&rec?'<span class="n">'+rec+'</span>':'')+'</button>';}).join('')+'</div>'
       +(S.tab==='pers'?viewPers():S.tab==='kits'?viewKits():S.tab==='tools'?viewTools():viewSuivi())+'</div>';
-    var sc=h.scrollTop;h.innerHTML=x;h.scrollTop=sc;
+    // (15/12/2026, signalé par l'utilisateur) garder la position de défilement : la liste des personnes (.otl-plist) et tous les parents qui défilent
+    var anc=[],el=h;while(el){if(el.scrollTop)anc.push([el,el.scrollTop]);el=el.parentElement;}
+    var keep={};[].forEach.call(h.querySelectorAll('.otl-plist'),function(e,i){keep[i]=e.scrollTop;});
+    h.innerHTML=x;
+    anc.forEach(function(a){a[0].scrollTop=a[1];});
+    [].forEach.call(h.querySelectorAll('.otl-plist'),function(e,i){if(keep[i])e.scrollTop=keep[i];});
     if(S.tab==='pers'){var on=h.querySelector('.otl-prow.on');if(on&&S._scrollSel){S._scrollSel=false;on.scrollIntoView({block:'nearest'});}}
   }
   function kpis(){
