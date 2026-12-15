@@ -32656,14 +32656,35 @@ window.Outillage=(function(){
     modal('<div class="otl-mh"><h3>'+(k?'✎ '+esc(kitLbl(k)):'＋ Nouvelle caisse')+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb">'
       +(!k&&mos.length?'<div class="otl-f" style="margin-bottom:10px">MODÈLE (remplit la caisse avec son contenu)<select id="otl-k3"><option value="">— Sans modèle (caisse vide) —</option>'+mos.map(function(mo){return '<option value="'+esc(mo.id)+'">'+esc(mo.name)+' ('+mo.items.length+' outils)</option>';}).join('')+'</select></div>':'')
       +'<div class="otl-g2">'
-      +'<div class="otl-f">N° DE LA CAISSE (ne changera jamais)<input id="otl-k1" value="'+esc(k?k.id:sug)+'"'+(k?' disabled':'')+'></div>'
+      +'<div class="otl-f">N° DE LA CAISSE<input id="otl-k1" value="'+esc(k?k.id:sug)+'"></div>'
       +'<div class="otl-f">NOM (facultatif)<input id="otl-k2" value="'+esc(k?k.name||'':'')+'" placeholder="Caisse électricien"></div></div>'
       +'<div class="otl-f" style="margin-top:10px">TYPE'+kTypeSel('otl-k4',k?kIco(k):'🧰')+'</div>'
+      +(k&&kitTools(k.id).some(function(t){return !!kitToolNewId(k.id,/^\d+$/.test(k.id)?String(+k.id+100):k.id+'X',t.id);})?'<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" id="otl-k5" checked> Si je change le n°, renuméroter aussi ses outils (ex. '+esc(kitTools(k.id)[0]?kitTools(k.id)[0].id:'')+' → nouveau n° de caisse)</label>':'')
       +(k?'':'<div class="otl-mut" style="margin-top:10px">Ses outils seront numérotés à la suite : '+esc(sug)+' → '+(+sug+1||'701')+', '+(+sug+2||'702')+'…</div>')
       +'<button class="otl-btn otl-ac otl-big" style="width:100%;margin-top:14px" data-om="kitok" data-id="'+esc(k?k.id:'')+'">'+(k?'Enregistrer':'Créer la caisse')+'</button></div>',true);
-    var f=$(k?'otl-k2':'otl-k1');if(f)f.focus();
+    var f=$('otl-k1');if(f)f.focus();
     var ms=$('otl-k3');if(ms)ms.addEventListener('change',function(){var mo=MO(ms.value);$('otl-k1').value=mo?nextKitId(mo):sug;$('otl-k2').placeholder=mo?mo.name:'Caisse électricien';if($('otl-k4'))$('otl-k4').value=mo&&mo.ico==='⚡'?'⚡':'🧰';});}
+  // (15/12/2026, demande de l'utilisateur) changer le n° d'une caisse : nouvelle fiche sous le nouveau n° (ancienne deleted + renamedTo),
+  // ses outils / mouvements suivent (m.kit, m.kits[].kit d'une remise ; horodatés pour la fusion). Option : renuméroter ses outils
+  // (CAE-10-02 → CAE-12-02, ou 702 → 802 pour une caisse 700 → 800) via renameTool. Les bons déjà signés gardent l'ancien n°.
+  function kitToolNewId(old,nw,tid){
+    if(tid.indexOf(old+'-')===0)return nw+tid.slice(old.length);
+    if(/^\d+$/.test(old)&&/^\d+$/.test(nw)&&/^\d+$/.test(tid)){var d=+tid-(+old);if(d>0&&d<100)return String(+nw+d);}
+    return '';}
+  function renameKit(old,nw,withTools){var all=D().kits,o=all[old],n=JSON.parse(JSON.stringify(o));n.id=nw;delete n.deleted;delete n.renamedTo;all[nw]=n;o.deleted=true;o.renamedTo=nw;touch(o);touch(n);
+    var tm=Date.now(),M=D().moves;
+    Object.keys(M).forEach(function(k){var m=M[k];if(!m)return;var ch=0;if(m.kit===old){m.kit=nw;ch=1;}
+      if(m.kits)m.kits.forEach(function(x){if(x.kit===old){x.kit=nw;ch=1;}});if(ch)m._modAt=tm;});
+    var bad=[];
+    Object.keys(D().tools).forEach(function(id){var t=D().tools[id];if(!t||t.deleted||t.kit!==old)return;t.kit=nw;touch(t);
+      if(withTools){var ni=kitToolNewId(old,nw,id);if(ni&&ni!==id){if(T(ni)||K(ni))bad.push(id);else renameTool(id,ni);}}});
+    return bad;}
   function doKitNew(id){var nid=id||normId($('otl-k1').value);if(!nid){alert('Le n° de la caisse est obligatoire.');return;}
+    if(id){var want=normId($('otl-k1').value);if(!want){alert('Le n° de la caisse est obligatoire.');return;}
+      if(want!==id){if(K(want)){alert('La caisse '+want+' existe déjà.');return;}if(T(want)){alert('Le n° '+want+' est déjà celui d’un outil.');return;}
+        var wt=$('otl-k5')&&$('otl-k5').checked;
+        if(!confirm('Changer le n° de la caisse '+id+' en '+want+' ?'+(wt?'\n\nSes outils seront renumérotés aussi.':'')+'\n\nL’historique suit (attributions, contrôles…). Pensez à changer son marquage.'))return;
+        var bad=renameKit(id,want,wt);if(bad.length)alert('Ces outils gardent leur n° (le nouveau n° est déjà pris) : '+bad.join(', '));id=want;nid=want;}}
     var all=D().kits,k=id?all[id]:null;
     var mo=!id&&$('otl-k3')&&$('otl-k3').value?MO($('otl-k3').value):null;
     if(!id){if(all[nid]&&!all[nid].deleted){alert('La caisse '+nid+' existe déjà.');return;}if(T(nid)){alert('Le n° '+nid+' est déjà celui d’un outil.');return;}k={id:nid,state:'stock',holder:'',since:'',aff:''};all[nid]=k;delete k.deleted;}
