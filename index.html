@@ -32236,7 +32236,7 @@ window.Outillage=(function(){
       +(ed?'<button class="otl-btn otl-gh" style="margin-left:auto" data-oa="mdlimp">⬆ Importer les modèles (Excel)</button>':'')+'</div>'
       +(mos.length?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+mos.map(function(mo){var n=kits().filter(function(k){return k.model===mo.id;}).length;return '<button class="otl-btn otl-gh" data-oa="mdl" data-id="'+esc(mo.id)+'">'+(mo.ico||'🧰')+' '+esc(mo.name)+' <span class="otl-mut">· '+mo.items.length+' outils · '+n+' caisse'+(n>1?'s':'')+'</span></button>';}).join('')+'</div>'
         :'<div class="otl-mut" style="margin-top:6px">Aucun modèle. Importez votre fichier Excel d’outillage : chaque feuille (Caisse intérim, Caisse alternant / ELS, Électroportatif…) devient un modèle.</div>')+'</div>';
-    x+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><div class="otl-mut" style="flex:1;min-width:220px">Une caisse garde toujours son n° (CI-03) et ses outils (CI-03-01, CI-03-02…). Seule la personne qui l’a change.</div>'
+    x+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><div class="otl-mut" style="flex:1;min-width:220px">Une caisse garde toujours son n° (CI-03) et ses outils (CI-03-01, CI-03-02…).</div>'
       +(ed?'<button class="otl-btn otl-ac" data-oa="kitnew">＋ Nouvelle caisse</button>':'')+'</div>';
     if(!ks.length)return x+'<div class="otl-card otl-empty" style="padding:50px">Aucune caisse pour l’instant.'+(ed?'<br>« ＋ Nouvelle caisse » à partir d’un modèle, ou directement « 🧰 Attribuer une caisse » sur la fiche d’une personne.':'')+'</div>';
     x+='<div class="otl-kgrid">';
