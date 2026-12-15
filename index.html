@@ -32072,19 +32072,19 @@ window.Outillage=(function(){
       // (01/12/2026, demande de l'utilisateur) seulement les personnes du service Chantier (ELS et intérimaires)
       // (15/12/2026, demande de l'utilisateur) + les Alternants (ils ont aussi leur caisse et leur électroportatif)
       if(p.service==='els_chantier'&&(ty==='ELS'||ty==='Interim'||ty==='Alternant')&&!(p.archived&&p.archived.at))out[n]={n:n,t:ty==='Interim'?'int':ty==='Alternant'?'alt':'els',end:p.missionEnd||'',gone:false};});
-    tools().concat(kits()).forEach(function(t){if(t.state==='pret'&&t.holder&&!out[t.holder]){var p=gp[t.holder]||{};out[t.holder]={n:t.holder,t:p.type==='Interim'?'int':p.type==='ELS'?'els':p.type==='Alternant'?'alt':'oth',end:p.missionEnd||'',gone:true};}});
+    tools().concat(kits()).forEach(function(t){if(t.state==='pret'&&t.holder&&!out[t.holder]){var p=gp[t.holder]||{};out[t.holder]={n:t.holder,t:p.type==='Interim'?'int':p.type==='ELS'?'els':p.type==='Alternant'?'alt':'oth',end:'',gone:true,arch:(p.archived&&p.archived.at)||''};}});
     return Object.keys(out).map(function(k){return out[k];}).sort(function(a,b){var o={els:0,alt:1,int:2,oth:3};return (o[a.t]-o[b.t])||natCmp(a.n,b.n);});
   }
   function P(nm){return people().filter(function(p){return p.n===nm;})[0]||null;}
   function endInfo(p){if(!p||!p.end)return null;var d=Math.round((new Date(p.end+'T12:00:00').getTime()-Date.now())/864e5);
     return {d:d,txt:d<0?'Mission terminée depuis '+(-d)+' j':d===0?'Fin de mission aujourd’hui':'Fin de mission dans '+d+' j ('+fd(p.end)+')'};}
   function hiddenNow(nm){try{return typeof wpIsHidden==='function'&&typeof TODAY!=='undefined'&&TODAY&&wpIsHidden(nm,TODAY.w);}catch(e){return false;}}
-  // Personnes dont le matériel est à récupérer en priorité
-  function riskOf(p){var h=heldBy(p.n).length+kitsOf(p.n).length;if(!h)return '';var e=endInfo(p);
-    if(p.gone)return 'Plus au Chantier dans l’annuaire';
-    if(e&&e.d<0)return e.txt;if(e&&e.d<=7)return e.txt;
-    if(p.t==='int'&&hiddenNow(p.n))return 'Masqué cette semaine dans le Planning réunion';
-    return '';}
+  // Personnes dont le matériel est à récupérer en priorité.
+  // (15/12/2026, demande de l'utilisateur) plus de date de fin de mission : une personne ARCHIVÉE (ou retirée de l'annuaire / du Chantier) qui a encore du matériel attribué
+  function riskOf(p){var h=heldBy(p.n).length+kitsOf(p.n).length;if(!h||!p.gone)return '';
+    return p.arch?'Archivé(e) le '+fd(p.arch):'Plus au Chantier dans l’annuaire';}
+  // signature facultative à la restitution pour une personne partie (archivée / plus dans l'annuaire) : elle n'est plus là pour signer
+  function sigOpt(nm){var p=nm&&P(nm);return !!(p&&p.gone);}
   function toRecover(){return people().filter(function(p){return !!riskOf(p);});}
 
   /* ── Style ── */
@@ -32198,8 +32198,8 @@ window.Outillage=(function(){
     var pk=kitsOf(p.n),inKit=function(t){var k=t.kit&&K(t.kit);return !!(k&&k.state==='pret'&&k.holder===p.n);};
     var allHeld=heldBy(p.n),held=allHeld.filter(function(t){return !inKit(t);}),e=endInfo(p),r=riskOf(p),ed=canEdit();
     var x='<div class="otl-card" style="padding:16px 18px;margin-bottom:12px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="otl-av" style="width:48px;height:48px;font-size:15px;background:'+avc(p.n)+'">'+ini(p.n)+'</span>'
-      +'<div style="min-width:0"><div style="font-size:19px;font-weight:900">'+esc(p.n)+'</div><div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap">'+tyTag(p)+(p.gone?'<span class="otl-tag otl-warn">Plus au Chantier</span>':'')
-      +(p.t==='int'?'<label class="otl-mut" style="display:flex;gap:6px;align-items:center">Fin de mission <input type="date" class="otl-in" style="width:auto;padding:4px 8px" data-oc="end" value="'+esc(p.end)+'"'+(ed&&!p.gone?'':' disabled')+'></label>':'')+'</div></div>'
+      +'<div style="min-width:0"><div style="font-size:19px;font-weight:900">'+esc(p.n)+'</div><div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap">'+tyTag(p)+(p.arch?'<span class="otl-tag otl-warn">🗄 Archivé(e) le '+fd(p.arch)+'</span>':p.gone?'<span class="otl-tag otl-warn">Plus au Chantier</span>':'')
+      +'</div></div>'
       +(ed?'<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn otl-ac otl-big" data-oa="caisse">🧰 Attribuer une caisse</button><button class="otl-btn otl-ac otl-big" data-oa="scan-give">＋ Ajouter Outil</button><button class="otl-btn otl-gn otl-big" data-oa="scan-back"'+(allHeld.length||pk.length?'':' disabled')+'>↩ Retours</button></div>':'')+'</div></div>';
     if(r&&(allHeld.length||pk.length))x+='<div class="otl-alert otl-a-rd"><b>⚠ '+esc(r)+'</b> — il a encore '+(pk.length?'<b>'+pk.length+' kit(s)</b>'+(held.length?' et ':''):'')+(held.length?'<b>'+held.length+' outil(s)</b>':'')+'. Récupérez-les'+(ed?' (« ↩ Restitution de la caisse » / « 🏁 Départ / fin de mission »)':'')+'.</div>';
     // (02/12/2026) ses kits : n° fixe, seule la personne change ; contrôle / reprise = scan + signature
@@ -32265,9 +32265,14 @@ window.Outillage=(function(){
   function lostMovesOfYear(y,all){return moves().filter(function(m){return m.type==='lost'&&+String(m.at).slice(0,4)===y&&(all||!isFoundAfter(m));});}
   function viewSuivi(){
     var x='',rec=toRecover();
-    x+='<div class="otl-card" style="padding:14px 16px;margin-bottom:12px"><b style="font-size:15px">🚨 À récupérer en priorité</b><div class="otl-mut" style="margin:2px 0 10px">Intérimaires en fin de mission (ou masqués au Planning réunion), personnes qui ne sont plus dans l’annuaire — et qui ont encore du matériel.</div>';
+    x+='<div class="otl-card" style="padding:14px 16px;margin-bottom:12px"><b style="font-size:15px">🚨 À récupérer en priorité</b><div class="otl-mut" style="margin:2px 0 10px">Personnes archivées (ou retirées de l’annuaire) qui ont encore du matériel attribué. Si le matériel a été rendu sans être noté : « ↩ Restitution ».</div>';
     if(!rec.length)x+='<div style="color:var(--ogn);font-weight:700">Rien à récupérer ✓</div>';
-    rec.forEach(function(p){var h=heldBy(p.n);x+='<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--ob);flex-wrap:wrap"><span class="otl-av" style="background:'+avc(p.n)+'">'+ini(p.n)+'</span><div style="flex:1;min-width:200px"><b>'+esc(p.n)+'</b> '+tyTag(p)+'<div style="font-size:12px;color:var(--ord);font-weight:700">'+esc(riskOf(p))+'</div><div class="otl-mut">'+h.map(function(t){return esc(t.id)+' '+esc(t.des);}).join(' · ')+'</div></div><button class="otl-btn otl-ac" data-oa="goto" data-n="'+esc(p.n)+'">'+h.length+' outil(s) →</button></div>';});
+    var ed=canEdit();
+    rec.forEach(function(p){var pk=kitsOf(p.n),lo=heldLoose(p.n);
+      x+='<div style="padding:10px 0;border-top:1px solid var(--ob)"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="otl-av" style="background:'+avc(p.n)+'">'+ini(p.n)+'</span><div style="flex:1;min-width:200px"><b>'+esc(p.n)+'</b> '+tyTag(p)+'<div style="font-size:12px;color:var(--ord);font-weight:700">'+esc(riskOf(p))+'</div></div><button class="otl-btn otl-gh otl-sm" data-oa="goto" data-n="'+esc(p.n)+'">Fiche →</button></div>'
+        +pk.map(function(k){return '<div style="display:flex;align-items:center;gap:10px;margin:6px 0 0 46px;flex-wrap:wrap"><span>🧰 <b>'+esc(kitLbl(k))+'</b> <span class="otl-mut">· '+kitTools(k.id).length+' outil(s) · attribuée le '+fd(k.since)+'</span></span>'+(ed?'<button class="otl-btn otl-gn otl-sm" style="margin-left:auto" data-oa="kitchk" data-k="ret" data-id="'+esc(k.id)+'">↩ Restitution de la caisse</button>':'')+'</div>';}).join('')
+        +(lo.length?'<div style="display:flex;align-items:center;gap:10px;margin:6px 0 0 46px;flex-wrap:wrap"><span class="otl-mut" style="flex:1;min-width:200px">🔧 '+lo.map(function(t){return esc(t.id)+' '+esc(t.des);}).join(' · ')+'</span>'+(ed?'<button class="otl-btn otl-gn otl-sm" data-oa="depart2" data-n="'+esc(p.n)+'">↩ Restitution des outils ('+lo.length+')</button>':'')+'</div>':'')
+        +'</div>';});
     x+='</div>';
     // (15/12/2026, demande de l'utilisateur) encadré « ⏳ Dehors depuis plus de 60 jours » retiré
     var yr=S.lyr||new Date().getFullYear(),lm=lostMovesOfYear(yr),fm=lostMovesOfYear(yr,true).filter(isFoundAfter),prev=lostMovesOfYear(yr-1).length;
@@ -32298,6 +32303,7 @@ window.Outillage=(function(){
       case 'lyr':S.lyr=+k;draw();break;
       case 'psel':S.sel=n;draw();break;
       case 'goto':S.tab='pers';S.sel=n;S.pf='all';S.q='';S._scrollSel=true;closeModal(true);draw();break;
+      case 'depart2':S.sel=n;departAsk();break;
       case 'histclr':histClear('p',n);break;
       case 'scan-info':openScan('info');break;
       case 'scan-give':openScan('give');break;
@@ -32498,7 +32504,7 @@ window.Outillage=(function(){
     if(okl.length){
       if(SC.mode==='give')x+='<div style="margin-top:12px"><div class="otl-mut" style="margin-bottom:6px"><b style="color:#0F2A2C">Signature de '+esc(p)+'</b> — « Je reconnais avoir reçu ce matériel et m’engage à le restituer. »</div><canvas class="otl-sig" id="otl-sig"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="otl-btn otl-gh" data-om="sigclr">Effacer</button><button class="otl-btn otl-ac otl-big" style="flex:1" data-om="give">✓ Attribuer '+n+' outil(s) à '+esc(p)+'</button></div></div>';
       // (15/12/2026, règle de l'utilisateur : « signer quand c'est attribué ET restitué ») : signature obligatoire au retour aussi
-      else x+='<div style="margin-top:12px"><div class="otl-mut" style="margin-bottom:6px"><b style="color:#0F2A2C">Signature de '+esc(p)+'</b> — « Je restitue le matériel ci-dessus. »</div><canvas class="otl-sig" id="otl-sig"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="otl-btn otl-gh" data-om="sigclr">Effacer</button><button class="otl-btn otl-gn otl-big" style="flex:1" data-om="back">✓ Enregistrer '+n+' retour(s)</button></div></div>';
+      else x+='<div style="margin-top:12px"><div class="otl-mut" style="margin-bottom:6px"><b style="color:#0F2A2C">Signature de '+esc(p)+'</b>'+(sigOpt(p)?' (facultative : personne partie)':'')+' — « Je restitue le matériel ci-dessus. »</div><canvas class="otl-sig" id="otl-sig"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="otl-btn otl-gh" data-om="sigclr">Effacer</button><button class="otl-btn otl-gn otl-big" style="flex:1" data-om="back">✓ Enregistrer '+n+' retour(s)</button></div></div>';
     }
     var keepAff=$('otl-aff')?$('otl-aff').value:null;
     el.innerHTML=x;
@@ -32538,13 +32544,13 @@ window.Outillage=(function(){
     sigUpload(cv,grp).then(function(path){var M=D().moves;ids.forEach(function(id){var m=M[id];if(!m)return;if(path)m.sig=path;else if(small)m.sigData=small;});save();});
   }
   function doBack(){
-    if(!SIG.has){alert('La personne doit signer pour confirmer la restitution du matériel.');return;}
-    var cv=sigPack(),small=null,grp=uid('g'),ids=[];try{small=cv?cv.toDataURL('image/jpeg',.6):null;}catch(e){}
+    if(!SIG.has&&!sigOpt(S.sel)){alert('La personne doit signer pour confirmer la restitution du matériel.');return;}
+    var cv=SIG.has?sigPack():null,small=null,grp=uid('g'),ids=[];try{small=cv?cv.toDataURL('image/jpeg',.6):null;}catch(e){}
     var n=0;SC.list.filter(function(x){return x.ok;}).forEach(function(it){var t=T(it.id);if(!t)return;
       if(t.state==='perdu')addMove({type:'found',tool:t.id,person:t.holder||''});
       else ids.push(addMove({type:'ret',tool:t.id,person:t.holder||'',grp:grp}).id);
       t.state='stock';t.holder='';t.since='';t.aff='';delete t.lostAt;touch(t);n++;});
-    save();stopCam();closeModal(true);draw();toast('✓ '+n+' outil(s) restitué(s), remis en stock — signé');
+    save();stopCam();closeModal(true);draw();toast('✓ '+n+' outil(s) restitué(s), remis en stock'+(cv?' — signé':''));
     sigUpload(cv,grp).then(function(path){var M=D().moves;ids.forEach(function(id){var m=M[id];if(!m)return;if(path)m.sig=path;else if(small)m.sigData=small;});save();});
   }
   function giveFromCard(id){if(!S.sel){alert('Choisissez d’abord la personne dans « Par personne ».');S.tab='pers';draw();return;}openScan('give',[id]);}
@@ -32725,7 +32731,7 @@ window.Outillage=(function(){
     if(!ls.length&&!found.length)x+='<div class="otl-empty">Aucun outil dans cette caisse.</div>';
     // (02/12/2026, règle de l'utilisateur) signature OBLIGATOIRE seulement quand on donne ; FACULTATIVE à la reprise ; aucune au contrôle
     // (15/12/2026, nouvelle règle de l'utilisateur) signature OBLIGATOIRE aussi à la restitution (si le kit était chez quelqu'un)
-    x+='<div style="margin-top:12px">'+(KC.mode==='ret'?'<div class="otl-mut" style="margin-bottom:6px"><b style="color:#0F2A2C">Signature'+(who?' de '+esc(who):'')+'</b>'+(who?' (obligatoire)':' (facultative)')+' — « Je rends '+esc(kitLbl(k))+' dans l’état ci-dessus. »</div><canvas class="otl-sig" id="otl-sig"></canvas>':'')
+    x+='<div style="margin-top:12px">'+(KC.mode==='ret'?'<div class="otl-mut" style="margin-bottom:6px"><b style="color:#0F2A2C">Signature'+(who?' de '+esc(who):'')+'</b>'+(who&&!sigOpt(who)?' (obligatoire)':who?' (facultative : personne partie)':' (facultative)')+' — « Je rends '+esc(kitLbl(k))+' dans l’état ci-dessus. »</div><canvas class="otl-sig" id="otl-sig"></canvas>':'')
       +'<div style="display:flex;gap:8px;margin-top:10px">'+(KC.mode==='ret'?'<button class="otl-btn otl-gh" data-om="sigclr">Effacer</button>':'')+'<button class="otl-btn otl-big '+(KC.mode==='ret'?'otl-gn':'otl-ac')+'" style="flex:1" data-om="kchkok">✓ '+(KC.mode==='ret'?'Valider la reprise du kit':'Valider le contrôle')+'</button></div></div>';
     var hadSig=SIG.has,cv=$('otl-sig'),img=null;if(hadSig&&cv){try{img=cv.toDataURL();}catch(e){}}
     SIG.has=false;el.innerHTML=x;if($('otl-sig'))sigInit();
@@ -32733,7 +32739,7 @@ window.Outillage=(function(){
   }
   function doKitCheck(ch){
     var k=K(KC.id);if(!k)return;
-    if(KC.mode==='ret'&&k.state==='pret'&&k.holder&&!SIG.has){alert('La personne doit signer pour confirmer la restitution.');return;}
+    if(KC.mode==='ret'&&k.state==='pret'&&k.holder&&!SIG.has&&!sigOpt(k.holder)){alert('La personne doit signer pour confirmer la restitution.');return;}
     // (15/12/2026, signalé par l'utilisateur : 3 perdus déclarés → « 41 manquants ») : un outil ni coché « Présent » ni déclaré « Perdu » → on DEMANDE
     var pend=kcList().filter(function(t){if(KC.pres[t.id])return false;var r=document.querySelector('input[name="otl-km-'+t.id+'"]:checked');return !(r&&r.value==='l');});
     if(pend.length&&!ch){var old=$('otl-kq');if(old)old.remove();var who0=k.state==='pret'?k.holder:'',bx=document.createElement('div');bx.id='otl-kq';bx.className='otl-alert otl-a-or';bx.style.marginTop='12px';
@@ -32802,9 +32808,9 @@ window.Outillage=(function(){
     modal('<div class="otl-mh"><h3>🏁 Départ / fin de mission — '+esc(p.n)+'</h3><button class="otl-x" data-om="close">✕</button></div><div class="otl-mb"><div class="otl-mut" style="margin-bottom:10px">Pour chaque outil hors kit : rendu ou perdu. Rien ne reste « en sa possession » après son départ.</div>'
       +(pk.length?'<div class="otl-alert otl-a-or">🧰 Également attribué : '+pk.map(function(k){return '<b>'+esc(kitLbl(k))+'</b>';}).join(', ')+' : reprenez '+(pk.length>1?'chaque caisse':'la caisse')+' avec « ↩ Restitution de la caisse » (contrôle + signature).</div>':'')
       +held.map(function(t){return '<div class="otl-tc"><div class="otl-ico">'+(t.ico||'📦')+'</div><div style="flex:1;min-width:0"><b>'+esc(t.des)+'</b><div class="otl-mut">'+esc(t.id)+' · depuis le '+fd(t.since)+'</div></div><label style="font-weight:800;color:#16A34A;white-space:nowrap"><input type="radio" name="otl-d-'+esc(t.id)+'" value="r" checked> Rendu</label><label style="font-weight:800;color:#C8202F;margin-left:10px;white-space:nowrap"><input type="radio" name="otl-d-'+esc(t.id)+'" value="l"> Perdu</label></div>';}).join('')
-      +'<div class="otl-mut" style="margin:12px 0 6px"><b style="color:#0F2A2C">Signature de '+esc(p.n)+'</b> (solde du matériel)</div><canvas class="otl-sig" id="otl-sig"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="otl-btn otl-gh" data-om="sigclr">Effacer</button>'
+      +'<div class="otl-mut" style="margin:12px 0 6px"><b style="color:#0F2A2C">Signature de '+esc(p.n)+'</b> (solde du matériel'+(sigOpt(p.n)?' — facultative : personne partie':'')+')</div><canvas class="otl-sig" id="otl-sig"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="otl-btn otl-gh" data-om="sigclr">Effacer</button>'
       +'<button class="otl-btn otl-ac otl-big" style="flex:1" data-om="departok">✓ Valider le solde matériel</button></div></div>');sigInit();}
-  function doDepart(){if(!SIG.has){alert('La personne doit signer le solde du matériel.');return;}var p=S.sel,r=0,l=0,grp=uid('g'),cv=SIG.has?sigPack():null,ids=[];
+  function doDepart(){if(!SIG.has&&!sigOpt(S.sel)){alert('La personne doit signer le solde du matériel.');return;}var p=S.sel,r=0,l=0,grp=uid('g'),cv=SIG.has?sigPack():null,ids=[];
     heldLoose(p).forEach(function(t){var el=document.querySelector('input[name="otl-d-'+t.id.replace(/"/g,'')+'"]:checked'),v=el?el.value:'r';
       if(v==='l'){addMove({type:'lost',tool:t.id,person:p,why:'Non rendu au départ / fin de mission'});t.state='perdu';t.lostAt=nowIso();l++;}
       else{ids.push(addMove({type:'ret',tool:t.id,person:p,grp:grp,why:'Départ / fin de mission'}).id);t.state='stock';t.holder='';t.since='';t.aff='';r++;}
