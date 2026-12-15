@@ -32253,7 +32253,7 @@ window.Outillage=(function(){
     var q=S.tq.trim().toLowerCase(),ed=canEdit();
     var ls=tools().filter(function(t){return (S.tf==='all'||t.state===S.tf)&&(!q||(t.id+' '+t.des+' '+t.ref+' '+(t.holder||'')+' '+(t.kit?'kit '+t.kit:'')).toLowerCase().indexOf(q)>=0);}).sort(function(a,b){return natCmp(a.id,b.id);});
     var x='<div class="otl-card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 14px"><input class="otl-in" id="otl-tq" data-oi="tq" style="max-width:300px" placeholder="🔍 N°, désignation, référence, personne" value="'+esc(S.tq)+'">'
-      +[['all','Tous'],['stock','En stock'],['pret','Prêtés'],['perdu','Perdus'],['hs','Hors service']].map(function(f){return '<button class="otl-tab'+(S.tf===f[0]?' on':'')+'" style="padding:5px 11px;font-size:12px" data-oa="tf" data-k="'+f[0]+'">'+f[1]+'</button>';}).join('')
+      +[['all','Tous'],['stock','En stock'],['pret','Attribués'],['perdu','Perdus'],['hs','Hors service']].map(function(f){return '<button class="otl-tab'+(S.tf===f[0]?' on':'')+'" style="padding:5px 11px;font-size:12px" data-oa="tf" data-k="'+f[0]+'">'+f[1]+'</button>';}).join('')
       +'<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+(ed?'<button class="otl-btn otl-gh" data-oa="import">⬆ Importer (Excel)</button>':'')+(ed?'<button class="otl-btn otl-ac" data-oa="add">＋ Ajouter un outil</button>':'')+'</span></div>';
     if(!tools().length)return x+'<div class="otl-empty" style="padding:50px">Aucun outil pour l’instant.<br>'+(ed?'Ajoutez-les un par un (« ＋ Ajouter un outil ») ou importez votre liste Excel (colonnes N°, Désignation, Référence, Quantité).':'')+'</div></div>';
     x+='<div style="overflow:auto"><table><tr><th></th><th>N°</th><th>Caisse</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>État</th><th>Depuis</th><th></th></tr>';
@@ -32490,7 +32490,7 @@ window.Outillage=(function(){
       else if(t.state==='perdu')w='🔵 Déclaré perdu le '+fd(t.lostAt)+' ('+esc(t.holder||'')+') → sera marqué RETROUVÉ';
       else if(t.state==='hs')w='⚠ Marqué hors service';
     }else{
-      if(t.state!=='pret'){w='Pas prêté — déjà '+(t.state==='stock'?'en stock':t.state==='perdu'?'déclaré perdu':'hors service');ok=t.state==='perdu';if(ok)w='🔵 Déclaré perdu → sera marqué RETROUVÉ et remis en stock';}
+      if(t.state!=='pret'){w='Pas attribué — déjà '+(t.state==='stock'?'en stock':t.state==='perdu'?'déclaré perdu':'hors service');ok=t.state==='perdu';if(ok)w='🔵 Déclaré perdu → sera marqué RETROUVÉ et remis en stock';}
       else if(t.holder!==p)w='⚠ Était au nom de <b>'+esc(t.holder)+'</b> — sera rendu quand même';
     }
     if(!silent)beep(ok);SC.list.unshift({id:id,w:w,ok:ok});drawList(true);
