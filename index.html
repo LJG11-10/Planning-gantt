@@ -32034,7 +32034,7 @@ window.Outillage=(function(){
   // Une caisse créée depuis un modèle = un kit « CI-03 » (préfixe + n°) et ses outils « CI-03-07 » (n° de ligne du modèle).
   function models(){var m=peek().models;return Object.keys(m).map(function(k){return m[k];}).filter(function(x){return x&&!x.deleted;}).sort(function(a,b){return natCmp(a.name,b.name);});}
   function MO(id){var m=peek().models[id];return m&&!m.deleted?m:null;}
-  function nextKitId(mo){var p=mo.pfx,mx=0,re=new RegExp('^'+p.replace(/[^A-Z0-9]/g,'')+'-(\\d+)$');Object.keys(peek().kits).forEach(function(k){var m=re.exec(k);if(m)mx=Math.max(mx,+m[1]);});return p+'-'+String(mx+1).padStart(2,'0');}
+  function nextKitId(mo){var p=mo.pfx,mx=0,re=new RegExp('^'+p.replace(/[^A-Z0-9]/g,'')+'-(\\d+)$');var ka=peek().kits;Object.keys(ka).forEach(function(k){if(ka[k]&&ka[k].deleted)return;var m=re.exec(k);if(m)mx=Math.max(mx,+m[1]);});return p+'-'+String(mx+1).padStart(2,'0');}
   // pour qui est ce modèle (d'après son nom) : int / els / alt
   function moFor(mo){var s=nrm(mo.name+' '+(mo.src||''));var o={int:/interim/.test(s),alt:/alternant/.test(s),els:/\bels\b/.test(s)};if(!o.int&&!o.alt&&!o.els){o.int=o.alt=o.els=true;}return o;}
   function kits(){var k=peek().kits;return Object.keys(k).map(function(x){return k[x];}).filter(function(x){return x&&!x.deleted;}).sort(function(a,b){return natCmp(a.id,b.id);});}
@@ -32044,7 +32044,7 @@ window.Outillage=(function(){
   function kitLbl(k){return k.model?(k.name||'Caisse')+' n° '+k.id:'Kit '+k.id+(k.name?' — '+k.name:'');}
   function tools(){var t=peek().tools;return Object.keys(t).map(function(k){return t[k];}).filter(function(x){return x&&!x.deleted;});}
   function T(id){var t=peek().tools[id];return t&&!t.deleted?t:null;}
-  function moves(){var m=peek().moves;return Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return (a.at||'')<(b.at||'')?-1:1;});}
+  function moves(){var m=peek().moves;return Object.keys(m).map(function(k){return m[k];}).filter(function(x){return x&&!x.deleted;}).sort(function(a,b){return (a.at||'')<(b.at||'')?-1:1;});}
   function heldBy(nm){return tools().filter(function(t){return t.state==='pret'&&t.holder===nm;}).sort(function(a,b){return natCmp(a.id,b.id);});}
   function countHeld(nm){try{return heldBy(nm).length;}catch(e){return 0;}}
   function natCmp(a,b){return String(a).localeCompare(String(b),'fr',{numeric:true,sensitivity:'base'});}
@@ -32150,7 +32150,7 @@ window.Outillage=(function(){
   function leave(){stopCam();closeModal(true);}
   function draw(){
     var h=S.host;if(!h)return;var rec=toRecover().length;
-    var x='<div class="otl"><div class="otl-hd"><div><h2>🧰 Outillage</h2><div class="sub">Qui a quel outil, en temps réel — ELS, alternants et intérimaires</div></div>'
+    var x='<div class="otl"><div class="otl-hd"><div><h2>🧰 Outillage</h2></div>'
       +'<span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="otl-btn" style="background:#0B3B3E;color:#fff" data-oa="scan-info">🔍 Trouver un outil</button></span></div>'
       +kpis()
       +'<div class="otl-tabs">'+[['pers','👷 Par personne'],['kits','🧰 Caisses'],['tools','🔧 Outils'],['suivi','⚠ À récupérer & pertes']].map(function(t){return '<button class="otl-tab'+(S.tab===t[0]?' on':'')+'" data-oa="tab" data-k="'+t[0]+'">'+t[1]+(t[0]==='suivi'&&rec?'<span class="n">'+rec+'</span>':'')+'</button>';}).join('')+'</div>'
@@ -32212,7 +32212,7 @@ window.Outillage=(function(){
       x+='</table></div>';}
     x+='</div>';
     var hist=moves().filter(function(m){return m.person===p.n;}).reverse().slice(0,15);
-    if(hist.length)x+='<div class="otl-card" style="margin-top:12px;padding:12px 14px"><b>Historique</b><div style="margin-top:6px">'+hist.map(histRow).join('')+'</div></div>';
+    if(hist.length)x+='<div class="otl-card" style="margin-top:12px;padding:12px 14px"><div style="display:flex;align-items:center;gap:8px"><b>Historique</b>'+(isAdmin()?'<button class="otl-btn otl-gh otl-sm" style="margin-left:auto" data-oa="histclr" data-n="'+esc(p.n)+'">🧹 Effacer l’historique (essais)</button>':'')+'</div><div style="margin-top:6px">'+hist.map(histRow).join('')+'</div></div>';
     return x;
   }
   var MV={give:'🟣 Attribué',ret:'🟢 Restitué',lost:'🔴 Perdu',found:'🔵 Retrouvé',xfer:'🟠 Transféré',kitgive:'🧰 Caisse attribuée',kitret:'🧰 Caisse restituée',kitctl:'🔍 Caisse contrôlée'};
@@ -32295,6 +32295,7 @@ window.Outillage=(function(){
       case 'lyr':S.lyr=+k;draw();break;
       case 'psel':S.sel=n;draw();break;
       case 'goto':S.tab='pers';S.sel=n;S.pf='all';S.q='';S._scrollSel=true;closeModal(true);draw();break;
+      case 'histclr':histClear('p',n);break;
       case 'scan-info':openScan('info');break;
       case 'scan-give':openScan('give');break;
       case 'scan-back':openScan('back');break;
@@ -32354,6 +32355,8 @@ window.Outillage=(function(){
       case 'kitok':doKitNew(id);break;
       case 'kitedit':kitNew(id);break;
       case 'kitdel':kitDel(id);break;
+      case 'khclr':histClear('k',id);break;
+      case 'kpurge':kitPurge(id);break;
       case 'kitadd':editTool(null,id);break;
       case 'kitlbl':printLabels(kitTools(id).filter(function(t){return t.state!=='perdu';}).map(function(t){return t.id;}),[id]);break;
       case 'kitgive':if(!S.sel){alert('Choisissez d’abord la personne dans « Par personne ».');break;}closeModal(true);openScan('give',[],[id]);break;
@@ -32557,7 +32560,7 @@ window.Outillage=(function(){
       +'<div style="margin-top:14px;border:1px solid var(--ob);border-radius:12px;overflow:auto"><table><tr><th></th><th>N°</th><th>Désignation</th><th>Référence</th><th>Qté</th><th>État</th></tr>'
       +(kt.length?kt.map(function(t){var off=k.state==='pret'&&!(t.state==='pret'&&t.holder===k.holder);return '<tr'+(off?' style="background:#FFFBEB"':'')+'><td style="width:36px;font-size:18px">'+(t.ico||'📦')+'</td><td class="otl-num"><a href="javascript:void 0" data-om="tool1" data-id="'+esc(t.id)+'" style="color:inherit">'+esc(t.id)+'</a></td><td style="font-weight:700">'+esc(t.des)+'</td><td class="otl-mut">'+esc(t.ref||'')+'</td><td>'+(t.qty||1)+'</td><td>'+stTag(t)+'</td></tr>';}).join(''):'<tr><td colspan="6" class="otl-empty">Kit vide'+(ed?' — « ＋ Outil dans cette caisse »':'')+'</td></tr>')+'</table></div>'
       +'<div style="margin-top:14px"><b>Historique de la caisse</b>'+(hist.length?hist.map(histRow).join(''):'<div class="otl-mut" style="margin-top:6px">Jamais attribuée.</div>')+'</div>'
-      +(ed&&k.state!=='pret'&&!kt.length?'<button class="otl-btn otl-rd" style="margin-top:14px" data-om="kitdel" data-id="'+esc(id)+'">🗑 Supprimer ce kit vide</button>':'')+'</div>');
+      +(ed&&k.state!=='pret'&&!kt.length?'<button class="otl-btn otl-rd" style="margin-top:14px" data-om="kitdel" data-id="'+esc(id)+'">🗑 Supprimer cette caisse vide</button>':'')+(isAdmin()?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px dashed var(--ob)"><span class="otl-mut" style="width:100%">Admin — pour retirer des essais :</span><button class="otl-btn otl-gh otl-sm" data-om="khclr" data-id="'+esc(id)+'">🧹 Effacer l’historique de la caisse</button>'+(k.state!=='pret'&&kt.length?'<button class="otl-btn otl-rd otl-sm" data-om="kpurge" data-id="'+esc(id)+'">🗑 Supprimer la caisse et ses outils</button>':'')+'</div>':'')+'</div>');
   }
   function kitNew(id){if(!canEdit())return;var k=id?K(id):null;
     var sug='700';if(!k){var mx=0;kits().forEach(function(x){if(/^\d+$/.test(x.id))mx=Math.max(mx,+x.id);});if(mx)sug=String(Math.floor(mx/100)*100+100);}
@@ -32577,6 +32580,22 @@ window.Outillage=(function(){
     if(!id){if(all[nid]&&!all[nid].deleted){alert('Le kit '+nid+' existe déjà.');return;}if(T(nid)){alert('Le n° '+nid+' est déjà celui d’un outil.');return;}k={id:nid,state:'stock',holder:'',since:'',aff:''};all[nid]=k;delete k.deleted;}
     k.name=$('otl-k2').value.trim()||(mo?mo.name:'');touch(k);if(mo)fillFromModel(k,mo);save();closeModal(true);S.tab='kits';draw();if(!id)kitCard(nid);toast('✓ '+kitLbl(k)+(id?' modifiée':' créée')+(mo?' ('+kitTools(nid).length+' outils)':''));}
   function kitDel(id){var k=K(id);if(!k||kitTools(id).length||k.state==='pret')return;if(!confirm('Supprimer la caisse '+id+' ?'))return;k.deleted=true;touch(k);save();closeModal();}
+  // (15/12/2026, demande de l'utilisateur : « j'ai fait des essais, comment je les retire ? ») — ADMIN seulement.
+  // Un mouvement n'est jamais vraiment supprimé (fusion) : il est marqué deleted (+ _modAt), et moves() l'ignore.
+  function histClear(kind,id){if(!isAdmin())return;
+    var ks=kind==='k'?kitTools(id).map(function(t){return t.id;}):[],ls=moves().filter(function(m){return kind==='p'?m.person===id:(m.kit===id||ks.indexOf(m.tool)>=0);});
+    if(!ls.length){alert('Rien à effacer.');return;}
+    if(!confirm('Effacer '+ls.length+' ligne(s) d’historique '+(kind==='p'?'de '+id:'de la caisse '+id)+' ?\n\nÀ utiliser pour retirer des ESSAIS : les signatures, pertes et retrouvés de ces lignes disparaissent aussi du suivi.\nCe qui est attribué aujourd’hui ne change pas.'))return;
+    var M=D().moves,t=Date.now();ls.forEach(function(m){var mm=M[m.id];if(mm){mm.deleted=true;mm._modAt=t;}});
+    if(kind==='k'){var k=K(id);if(k&&k.lastCheck){delete k.lastCheck;touch(k);}}
+    save();if(kind==='k')kitCard(id);draw();toast('🧹 '+ls.length+' ligne(s) d’historique effacée(s)');}
+  // Supprimer une caisse d'essai et ses outils (en stock seulement)
+  function kitPurge(id){if(!isAdmin())return;var k=K(id);if(!k)return;if(k.state==='pret'){alert('La caisse est attribuée : faites d’abord sa restitution.');return;}
+    var kt=kitTools(id);if(kt.some(function(t){return t.state==='pret';})){alert('Des outils de cette caisse sont encore attribués.');return;}
+    if(!confirm('Supprimer la caisse '+id+', ses '+kt.length+' outil(s) et son historique ?\n\nÀ utiliser pour une caisse d’ESSAI.'))return;
+    var M=D().moves,t=Date.now(),ids={};kt.forEach(function(x){ids[x.id]=1;x.deleted=true;touch(x);});
+    moves().forEach(function(m){if(m.kit===id||ids[m.tool]){M[m.id].deleted=true;M[m.id]._modAt=t;}});
+    k.deleted=true;touch(k);save();closeModal(true);draw();toast('🗑 Caisse '+id+' supprimée');}
 
   /* ── Modèles de caisse + « Attribuer une caisse » (15/12/2026, demande de l'utilisateur) ──
      Chaque intérim / alternant / ELS a SA caisse et SON électroportatif. Un modèle = le contenu type (une feuille de l'Excel). */
