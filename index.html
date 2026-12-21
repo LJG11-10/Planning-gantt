@@ -15420,7 +15420,7 @@ function _mdvDetHtml(G,ed){
     +(G.chx?'<span class="mdv-bdg chx">🔧 Concerne le chantier</span>':'<span class="mdv-bdg todo">Ne concerne pas le chantier</span>')
     +(ed&&s!=='done'&&!chDone?' <button type="button" class="mdv-lnk" data-a="chx">changer</button>':'')+'</div>'
     +(r.mailAt?'<div class="sub">✉ Email « à faire » préparé le '+_mdvFd(r.mailAt)+((r.mailTo||[]).length?' pour '+esc2(r.mailTo.map(function(w){return _mdvFirst(w.nom||w.email);}).join(', ')):'')+'</div>':'')
-    +'</div><div class="mdv-acts">'+(ed?'<button type="button" class="mdv-b sm" data-a="mail">✉ Prévenir</button>':'')+(ed&&!started?'<button type="button" class="mdv-b sm gh" data-a="delmod" title="Supprimer la modification" aria-label="Supprimer la modification">🗑</button>':'')+'</div></div>';
+    +'</div><div class="mdv-acts">'+(ed?'<button type="button" class="mdv-b sm" data-a="mail">✉ Prévenir</button>':'')+(ed&&(!started||CURRENT_ROLE==='admin')?'<button type="button" class="mdv-b sm gh" data-a="delmod" title="'+(started?'Supprimer toute la modification (admin : pour un essai)':'Supprimer la modification')+'" aria-label="Supprimer la modification">🗑</button>':'')+'</div></div>';
   if(G.detail)h+='<div class="mdv-txt">'+esc2(G.detail)+'</div>';
   if((G.files||[]).length)h+='<div class="mdv-att">'+G.files.map(function(f){return f.path?_modsFileA(f.path,f.name):'<span>📎 '+esc2(f.name)+'</span>';}).join('')+'</div>';
   // documents
@@ -15890,14 +15890,53 @@ function _mdvToggleChx(){
 }
 function _mdvDelMod(){
   var G=_mdvFind(MDV.sel);if(!G||!_modsCanEdit())return;
-  if(_mdvDoneN(G)||_mdvValN(G)){alert('Une partie est déjà faite : retirez seulement les lignes qui restent (✕).');return;}
-  if(!confirm('Supprimer la modification '+G.ref+' « '+G.t+' » ?'))return;
-  var p=currP(),re=[];
-  G.docs.forEach(function(x){(x.m.reopened||[]).forEach(function(id){re.push(id);});x.doc.mods=(x.doc.mods||[]).filter(function(m){return m!==x.m;});});
+  var started=_mdvDoneN(G)>0||_mdvValN(G)>0||G.docs.some(function(x){return !!x.m.dep;})||G.ch.some(function(c){return c.st==='ok';});
+  if(started&&CURRENT_ROLE!=='admin'){alert('Une partie est déjà faite : retirez seulement les lignes qui restent (✕).');return;}
+  var p=currP(),docs=_modsGetDocs(),mids={};G.docs.forEach(function(x){mids[x.m.id]=1;});
+  // versions créées par la validation de cette modification (nouvel indice)
+  var vers=[];docs.forEach(function(d){(d.versions||[]).forEach(function(v){if(v&&v.modId&&mids[v.modId])vers.push({d:d,v:v});});});
+  // documents créés par cette modification (rien d'autre dessus)
+  var newDocs=docs.filter(function(d){
+    if(!G.docs.some(function(x){return x.doc===d;}))return false;
+    if((d.mods||[]).some(function(m){return m&&!mids[m.id];}))return false;
+    return (d.versions||[]).every(function(v){return v&&(v.initial||(v.modId&&mids[v.modId]));})&&(d._createdAt||0)>=(G.at||0)-5000;
+  });
+  var hrs=_autHrsAll().filter(function(y){return y.x.grp===G.id||(y.x.modId&&mids[y.x.modId])||(y.x.chId&&G.ch.some(function(c){return c.id===y.x.chId;}));});
+  var same=G.docs.filter(function(x){return x.m.status==='fait'&&x.m.noNewVer&&!x.m.direct;});
+  var msg='Supprimer la modification '+G.ref+' « '+G.t+' » ?';
+  if(started){
+    msg='⚠ SUPPRIMER TOUTE LA MODIFICATION '+G.ref+' « '+G.t+' » (essai) ?\n\nSera retiré :\n• '+G.docs.length+' ligne(s) document et '+G.ch.length+' travail(aux) chantier'
+      +(vers.length?'\n• '+vers.length+' version(s) créée(s) par sa validation ('+vers.map(function(o){return o.d.nom+' '+_modsVerLbl(o.v.version);}).join(', ')+') : la version d’avant redevient la version à jour':'')
+      +(newDocs.length?'\n• '+newDocs.length+' document(s) créé(s) pour elle ('+newDocs.map(function(d){return d.nom;}).join(', ')+')':'')
+      +(hrs.length?'\n• '+hrs.length+' saisie(s) de temps passé':'')
+      +'\n• son historique, ses photos et fichiers déposés'
+      +(same.length?'\n\nAttention : '+same.map(function(x){return x.doc.nom;}).join(', ')+' validé(s) « même version » : le fichier remplacé ne peut pas être remis.':'')
+      +'\n\nC’est définitif.';
+  }
+  if(!confirm(msg))return;
+  var paths=[],re=[];
+  function addF(a){(a||[]).forEach(function(f){if(f&&f.path)paths.push(f.path);});}
+  addF(G.files);
+  G.docs.forEach(function(x){(x.m.reopened||[]).forEach(function(id){re.push(id);});addF(x.m.files);if(x.m.dep)addF(x.m.dep.files);x.doc.mods=(x.doc.mods||[]).filter(function(m){return m!==x.m;});});
+  G.ch.forEach(function(c){addF(c.photos);});
+  vers.forEach(function(o){addF(_modsVerFiles(o.v));o.d.versions=(o.d.versions||[]).filter(function(v){return v!==o.v;});});
+  same.forEach(function(x){var l=_modsLatest(x.doc);if(l&&l.note)l.note=String(l.note).split('\n').filter(function(t){return t.indexOf('Mis à jour (même indice) : '+G.ref+' ')!==0;}).join('\n');});
+  if(newDocs.length){var nd=newDocs.slice();for(var i=docs.length-1;i>=0;i--)if(nd.indexOf(docs[i])>=0)docs.splice(i,1);}
+  var hx=hrs.map(function(y){return y.x;});
+  p.autHours=(p.autHours||[]).filter(function(x){return hx.indexOf(x)<0;});
+  docs.forEach(function(d){if(d.hours)d.hours=d.hours.filter(function(x){return hx.indexOf(x)<0;});});
   p.modCh=_mdvCh(p).filter(function(c){return c.grp!==G.id;});
   p.modReqs=(p.modReqs||[]).filter(function(r){return !r||r.id!==G.id;});
+  p.modHist=(p.modHist||[]).filter(function(h){return !h||h.grp!==G.id;});
   var closed=_modsGroupCheck(G.id,re);
   MDV.sel=null;MDV.open=false;MDV.form=null;saveNow();renderModificationsTab();
+  // fichiers du serveur : seulement ceux que plus rien n'utilise
+  if(paths.length&&typeof supa!=='undefined'&&supa){
+    var used={};docs.forEach(function(d){(d.versions||[]).forEach(function(v){_modsVerFiles(v).forEach(function(f){if(f.path)used[f.path]=1;});});(d.mods||[]).forEach(function(m){((m.files)||[]).concat((m.dep&&m.dep.files)||[]).forEach(function(f){if(f&&f.path)used[f.path]=1;});});});
+    (p.modReqs||[]).forEach(function(r){(r.files||[]).forEach(function(f){if(f&&f.path)used[f.path]=1;});});
+    var rm=paths.filter(function(x,i){return !used[x]&&paths.indexOf(x)===i;});
+    if(rm.length){try{supa.storage.from(BUCKET).remove(rm).catch(function(){});}catch(e){}}
+  }
   _modsToast('Modification '+esc2(G.ref)+' supprimée.'+_modsClosedMsg(closed),5000);
 }
 // ═════════ EMAILS (brouillons .eml, comme avant) ═════════
