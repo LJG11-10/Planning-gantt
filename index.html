@@ -16718,7 +16718,7 @@ function _avHdrHtml(key,label,pct,level,color,note){
   var st=level===0
     ?'background:var(--bg3);border-left:4px solid '+color+';font-weight:800;font-size:14px;color:var(--tx)'
     :level===1?'font-weight:700;font-size:13px;color:var(--tx)':'font-weight:600;font-size:12px;color:var(--tx2)';
-  return '<div onclick="_avToggle(\''+key+'\')" style="display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;padding:10px 14px 10px '+pad+'px;border-top:1px solid var(--bd);'+st+'">'
+  return '<div class="av-hdr av-l'+Math.min(level,2)+'" onclick="_avToggle(\''+key+'\')" style="display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;padding:10px 14px 10px '+pad+'px;border-top:1px solid var(--bd);'+st+'">'
     +'<span style="display:inline-block;width:12px;font-size:10px;color:var(--tx3);transition:transform .15s;transform:rotate('+(open?90:0)+'deg)">▶</span>'
     +'<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escHtml(label)+'</span>'
     +(note||'')
@@ -16727,7 +16727,7 @@ function _avHdrHtml(key,label,pct,level,color,note){
 }
 function _avBtn(label,active,on,can,onclick){
   var bg=active?on.bg:'var(--bg2)',bd=active?on.bd:'var(--bd)',tx=active?on.tx:'var(--tx2)';
-  return '<button '+(can?'onclick="'+onclick+'"':'disabled')+' style="flex:1;min-width:0;padding:8px 10px;border-radius:var(--r);border:1.5px '+(on.dashed?'dashed':'solid')+' '+bd+';background:'+bg+';color:'+tx+';font-size:12px;font-weight:700;font-family:inherit;cursor:'+(can?'pointer':'not-allowed')+'">'+label+'</button>';
+  return '<button class="av-btn" '+(can?'onclick="'+onclick+'"':'disabled')+' style="flex:1;min-width:0;padding:8px 10px;border-radius:var(--r);border:1.5px '+(on.dashed?'dashed':'solid')+' '+bd+';background:'+bg+';color:'+tx+';font-size:12px;font-weight:700;font-family:inherit;cursor:'+(can?'pointer':'not-allowed')+'">'+label+'</button>';
 }
 // inSb : la tâche est-elle rangée dans une sous-phase ? calcHierProgress
 // ne compte QUE les tâches des sous-phases — une tâche posée directement
@@ -16737,18 +16737,20 @@ function _avTaskHtml(r,level,inSb){
   var jsId=_avJs(r.id);
   var isDone=!!r.done,excl=!!r.excludeProgress,isProg=!isDone&&!excl&&!!r.inProgress;
   var pct=Math.max(0,Math.min(99,+r.progress||0));
-  var h='<div style="padding:10px 14px 12px '+_AV_PAD[Math.min(level,4)]+'px;border-top:1px solid var(--bd);background:var(--bg2)">';
+  var h='<div class="av-task" style="padding:10px 14px 12px '+_AV_PAD[Math.min(level,4)]+'px;border-top:1px solid var(--bd);background:var(--bg2)">';
   h+='<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px">'
     +'<span style="font-size:13px;font-weight:700;color:'+(excl?'var(--tx3)':'var(--tx)')+'">'+escHtml(r.lb)+'</span>'
     +'<span style="font-size:11px;color:var(--tx3);white-space:nowrap">'+(isDone?'Terminée':escHtml(_avDateLbl(r)))+'</span></div>';
-  h+='<div style="display:flex;gap:8px;flex-wrap:wrap">';
+  h+='<div class="av-btns" style="display:flex;gap:8px;flex-wrap:wrap">';
   if(!excl)h+=_avBtn('⚡ En cours',isProg,{bg:'#FEF3C7',bd:'#FDE68A',tx:'#B45309'},can,"avSetStatus('"+jsId+"','prog')");
   h+=_avBtn('✓ Terminé',isDone,{bg:'#DCFCE7',bd:'#86EFAC',tx:'#15803D'},can,"avSetStatus('"+jsId+"','done')");
   h+=_avBtn('Ø Hors avancement',excl,{bg:'var(--bg3)',bd:'var(--tx3)',tx:'var(--tx2)',dashed:true},can,"avToggleExclude('"+jsId+"')");
   h+='</div>';
   if(isProg){
-    h+='<div style="display:flex;align-items:center;gap:10px;margin-top:10px">'
-      +'<input type="number" min="0" max="99" step="1" value="'+pct+'"'+(can?'':' disabled')+' oninput="avSetPct(\''+jsId+'\',this,false)" onblur="avSetPct(\''+jsId+'\',this,true)" aria-label="Pourcentage d’avancement" style="width:72px;text-align:center;font-weight:800;font-size:14px;border:1.5px solid #FDE68A;border-radius:var(--r);padding:5px;background:#FFFBEB;color:#B45309;font-family:inherit;outline:none">'
+    h+='<div class="av-pctrow" style="display:flex;align-items:center;gap:10px;margin-top:10px">'
+      +(can?'<button type="button" class="av-step" onclick="avStepPct(\''+jsId+'\',-5)" aria-label="Moins 5 %">−</button>':'')
+      +'<input type="number" class="av-pct" id="avpi-'+_avSafe(r.id)+'" min="0" max="99" step="1" value="'+pct+'"'+(can?'':' disabled')+' oninput="avSetPct(\''+jsId+'\',this,false)" onblur="avSetPct(\''+jsId+'\',this,true)" aria-label="Pourcentage d’avancement" style="width:72px;text-align:center;font-weight:800;font-size:14px;border:1.5px solid #FDE68A;border-radius:var(--r);padding:5px;background:#FFFBEB;color:#B45309;font-family:inherit;outline:none">'
+      +(can?'<button type="button" class="av-step" onclick="avStepPct(\''+jsId+'\',5)" aria-label="Plus 5 %">＋</button>':'')
       +'<span style="font-size:13px;font-weight:700;color:#B45309">%</span>'
       +'<div style="flex:1;height:10px;background:var(--bg3);border-radius:5px;overflow:hidden"><div id="avbar-'+_avSafe(r.id)+'" style="height:100%;width:'+pct+'%;background:#D4962A;transition:width .2s"></div></div>'
       +'</div>';
@@ -16870,11 +16872,11 @@ function renderAvancement(){
   var tree=_avTree(),c=_avCounts();
   function card(lbl,id,val){return '<div style="background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r2);padding:10px 14px"><div style="font-size:11px;color:var(--tx3);font-weight:700">'+lbl+'</div><div id="'+id+'" style="font-size:22px;font-weight:900;color:var(--tx)">'+val+'</div></div>';}
   var h='<div style="max-width:920px;margin:0 auto;padding:16px">'
-    +'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">'
+    +'<div class="av-top" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">'
     +'<div style="font-size:16px;font-weight:800;color:var(--tx)">📈 Avancement</div>'
-    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
-    +'<select onchange="avChangeAff(this.value)" style="border:1px solid var(--bd);border-radius:var(--r);padding:6px 10px;font-size:12px;font-family:inherit;background:var(--bg2);color:var(--tx);max-width:100%">'+opts+'</select>'
-    +(tree.length?'<button onclick="avShowDownloadModal()" style="padding:6px 14px;border-radius:var(--r);border:1px solid var(--ac);background:var(--ac);color:#fff;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer">📥 Télécharger</button>':'')
+    +'<div class="av-topr" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +'<select class="av-sel" onchange="avChangeAff(this.value)" style="border:1px solid var(--bd);border-radius:var(--r);padding:6px 10px;font-size:12px;font-family:inherit;background:var(--bg2);color:var(--tx);max-width:100%">'+opts+'</select>'
+    +(tree.length?'<button class="av-dl" onclick="avShowDownloadModal()" style="padding:6px 14px;border-radius:var(--r);border:1px solid var(--ac);background:var(--ac);color:#fff;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer">📥 Télécharger</button>':'')
     +'</div>'
     +'</div>'
     +'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px">'
@@ -16944,6 +16946,8 @@ function avToggleExclude(id){
 // Saisie du % : la barre suit à chaque frappe, sans reconstruire l'onglet
 // (sinon le champ perdrait le focus en pleine saisie). Sauvegarde après
 // une courte pause, ou immédiatement en quittant le champ.
+// (21/12/2026) boutons − / ＋ (tablette) : pas de 5 %, même enregistrement que la saisie
+function avStepPct(id,d){var i=document.getElementById('avpi-'+_avSafe(id));if(!i||i.disabled)return;i.value=Math.max(0,Math.min(99,Math.round(+i.value||0)+d));avSetPct(id,i,true);}
 function avSetPct(id,el,final){
   var r=_avRow(id);if(!r||!_peutChangerStatut(r))return;
   var v=Math.max(0,Math.min(99,Math.round(+el.value||0)));
@@ -32698,6 +32702,46 @@ body[data-sec="affaire"].gc-pan #sec-affbar{margin-right:400px}
 .sec-btn.pri{border:none;background:var(--sig);color:#fff}
 .sec-btn.pri:hover{background:var(--sig2)}
 .sec-btn.soft{border:1.5px solid #C3D5D5;background:#F7FAFA;color:#0F2A2C}
+/* ── TABLETTE (21/12/2026, demande de l'utilisateur : le chef de chantier est sur tablette) ──
+   ≤ 1180 px : menu des affaires replié (66 px) qui s'ouvre PAR-DESSUS le contenu (tiroir, fond assombri),
+   marges réduites, sous-onglets sur une seule ligne (défilent si besoin). Écran tactile : grandes zones de toucher. */
+.av-step{display:none}
+#sec-side-bd{position:fixed;left:0;right:0;bottom:0;background:rgba(15,42,44,.28);z-index:149}
+#sec-side.float{box-shadow:8px 0 28px rgba(15,42,44,.22)}
+@media (max-width:1180px){
+  body[data-sec="affaire"] #app-shell > .tab{margin:10px 10px 10px calc(var(--secw,66px) + 10px)}
+  body[data-sec="affaire"] #sec-affbar{margin:10px 10px 0 calc(var(--secw,66px) + 10px);padding:12px 14px 0 14px}
+  body[data-sec="equipe"] #sec-affbar{margin:10px 10px 0 10px}
+  body[data-sec] #nav{padding:6px 10px;gap:10px}
+  .sec-ttl{font-size:18px}
+  .sec-sub{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-width:100%}
+  .sec-sub::-webkit-scrollbar{display:none}
+  #sec-affbar .sec-row2 .sec-sub{flex:0 1 auto;min-width:0;gap:0}
+  #sec-affbar .sec-row2 .sec-subt{padding:0 10px;font-size:13px;flex-shrink:0}
+  .sec-pills{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .sec-pills::-webkit-scrollbar{display:none}
+  .sec-pill{flex-shrink:0}
+}
+@media (max-width:1180px),(pointer:coarse){
+  .sec-subt,.sec-pill,.sec-btn,.sec-aff,#tdb-avancement button{touch-action:manipulation}
+  .av-hdr{min-height:50px;box-sizing:border-box;padding-top:13px!important;padding-bottom:13px!important}
+  .av-hdr.av-l0{font-size:15px!important}
+  .av-hdr.av-l1{font-size:14px!important}
+  .av-hdr.av-l2{font-size:13.5px!important}
+  .av-task{padding-right:16px!important}
+  .av-btn{min-height:46px;font-size:13.5px!important;line-height:1.2;padding:8px 6px!important}
+  .av-step{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;border:1.5px solid #FDE68A;background:#fff;color:#B45309;font-size:20px;font-weight:800;cursor:pointer;font-family:inherit;flex-shrink:0;padding:0}
+  .av-step:active{background:#FEF3C7}
+  .av-pct{width:66px!important;height:44px;font-size:17px!important;box-sizing:border-box}
+  .av-cmt{font-size:16px!important;min-height:46px!important;padding:11px 12px!important}
+  .av-top{gap:10px!important}
+  .av-sel{font-size:14px!important;height:42px;padding:0 10px!important}
+  .av-dl{height:42px;font-size:13.5px!important}
+}
+@media (max-width:640px){
+  .av-topr{width:100%}
+  .av-sel{flex:1;min-width:0}
+}
 .sec-menu{position:absolute;top:44px;right:0;z-index:190;min-width:270px;background:#fff;border:1px solid var(--bd);border-radius:12px;box-shadow:0 12px 32px rgba(15,42,44,.18);padding:6px}
 .sec-mi{display:block;width:100%;text-align:left;border:none;background:none;padding:9px 12px;font-size:13px;font-weight:600;color:#0F2A2C;cursor:pointer;border-radius:8px;font-family:inherit}
 .sec-mi:hover{background:#EAF2F2}
@@ -34478,7 +34522,8 @@ window.PetroNav=(function(){
   'use strict';
   var S={sec:null,over:false,side:true,arch:false,q:'',menu:null,sig:''};
   // Menu de gauche : déplié par défaut sur ordinateur, replié sur tablette / téléphone, puis le choix de la personne est retenu
-  function sidePref(){var v=null;try{v=localStorage.getItem('petroSecSide');}catch(e){}return v==null?window.innerWidth>=900:v!=='0';}
+  function sidePref(){if(window.innerWidth<=1180)return false;var v=null;try{v=localStorage.getItem('petroSecSide');}catch(e){}return v==null?true:v!=='0';}
+  function narrowScr(){return window.innerWidth<=1180;}
   function $(id){return document.getElementById(id);}
   function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   // Visible = l'ancien bouton n'a pas été masqué par les droits (applyRoleRestrictions / applyModulePermissions)
@@ -34711,6 +34756,7 @@ window.PetroNav=(function(){
   function renderSide(){
     var el=$('sec-side');if(!el)return;
     if(S.sec!=='affaire'){el.innerHTML='';return;}
+    var nw0=narrowScr();if(nw0!==S._nw){if(S._nw!==undefined)S.side=sidePref();S._nw=nw0;}
     var o=S.side,q=S.q.trim().toLowerCase(),cur=S.over?null:curAff();
     var all=affList().filter(function(a){return !q||(a.lbl+' '+a.k).toLowerCase().indexOf(q)>=0;});
     var act=all.filter(function(a){return !a.closed;}),arc=all.filter(function(a){return a.closed;});
@@ -34729,8 +34775,8 @@ window.PetroNav=(function(){
       +'</div>'
       +(o&&canNew?'<div style="padding:10px 12px;border-top:1px solid #EAF2F2"><button type="button" data-secnew="1" style="width:100%;height:38px;border-radius:10px;border:none;background:#0E7C7B;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit">+ Nouvelle affaire</button></div>':'');
     el.querySelectorAll('[data-secaff]').forEach(function(b){b.onclick=function(){pickAff(b.getAttribute('data-secaff'));};});
-    var ov=el.querySelector('[data-secover]');if(ov)ov.onclick=function(){S.over=true;S.menu=null;TABS.overview[0].go();renderAll();};
-    var sd=el.querySelector('[data-secside]');if(sd)sd.onclick=function(){S.side=!S.side;try{localStorage.setItem('petroSecSide',S.side?'1':'0');}catch(e){}renderAll();};
+    var ov=el.querySelector('[data-secover]');if(ov)ov.onclick=function(){S.over=true;S.menu=null;if(narrowScr())S.side=false;TABS.overview[0].go();renderAll();};
+    var sd=el.querySelector('[data-secside]');if(sd)sd.onclick=function(){S.side=!S.side;if(!narrowScr())try{localStorage.setItem('petroSecSide',S.side?'1':'0');}catch(e){}renderAll();};
     var ar=el.querySelector('[data-secarch]');if(ar)ar.onclick=function(){S.arch=!S.arch;renderSide();};
     var nw=el.querySelector('[data-secnew]');if(nw)nw.onclick=function(){callAct("openModal('new')");};
     var qi=$('sec-side-q');if(qi)qi.oninput=function(){S.q=qi.value;var pos=qi.selectionStart;renderSide();var q2=$('sec-side-q');if(q2){q2.focus();try{q2.setSelectionRange(pos,pos);}catch(e){}}};
@@ -34741,6 +34787,7 @@ window.PetroNav=(function(){
     try{if(k!==STORE.current)switchProjet(k);}catch(e){console.error('Changement d’affaire :',e);}
     // En sortant de la vue d'ensemble : on revient sur le planning de l'affaire
     if(wasOver||!TABS.affaire.some(function(x){return x.vis()&&x.on();}))TABS.affaire[0].go();
+    if(narrowScr())S.side=false;
     renderAll();
   }
   function place(){
@@ -34748,8 +34795,20 @@ window.PetroNav=(function(){
     var top=Math.max(0,Math.round(nav.getBoundingClientRect().bottom));
     side.style.top=top+'px';
     var w=S.side?280:66;side.style.width=w+'px';
-    document.body.style.setProperty('--secw',w+'px');
+    // Tablette : le contenu garde 66 px, le menu ouvert passe PAR-DESSUS (fond assombri, un toucher le referme)
+    var nw=narrowScr(),fl=nw&&S.side&&S.sec==='affaire';
+    side.classList.toggle('float',fl);
+    document.body.style.setProperty('--secw',(nw?66:w)+'px');
+    var bd=$('sec-side-bd');
+    if(fl){if(!bd){bd=document.createElement('div');bd.id='sec-side-bd';bd.onclick=function(){S.side=false;renderAll();};document.body.appendChild(bd);}bd.style.top=top+'px';}
+    else if(bd)bd.parentNode.removeChild(bd);
   }
+  // Rotation de la tablette / fenêtre redimensionnée : on repasse en tiroir (ou en menu fixe)
+  window.addEventListener('resize',function(){
+    var n=narrowScr();
+    if(n!==S._nw){S._nw=n;S.side=sidePref();if(S.sec)renderAll();else place();}
+    else place();
+  });
 
   /* ── QR Code : module existant dans son propre écran, avec la barre de l'Équipe en haut ── */
   function openQR(){
