@@ -676,7 +676,7 @@
       // (10/11/2026) dossiers des punch lists de l'affaire : dossier par dossier
       if(f==='plFolders'&&(Array.isArray(localP[f])||Array.isArray(remoteP[f]))){remoteP[f]=_m3list(baseP[f],localP[f],remoteP[f]);return;}
       // (19/10/2026) Modifications v2 : fiches des demandes (titre, qui, dates, heures prévues) et historique, élément par élément
-      if((f==='modReqs'||f==='modHist')&&(Array.isArray(localP[f])||Array.isArray(remoteP[f]))){remoteP[f]=_m3list(baseP[f],localP[f],remoteP[f]);return;}
+      if((f==='modReqs'||f==='modHist'||f==='modCh')&&(Array.isArray(localP[f])||Array.isArray(remoteP[f]))){remoteP[f]=_m3list(baseP[f],localP[f],remoteP[f]);return;}
       var v=_pick3(baseP[f],localP[f],remoteP[f]);
       if(v===undefined)delete remoteP[f];else remoteP[f]=v;
     });
@@ -13128,6 +13128,7 @@ function _modsMarkSeen(items){
 }
 // Saisie en cours dans l'onglet : ne pas redessiner (synchro)
 function _modsBusy(){
+  if(typeof MDV!=='undefined'&&(MDV.modal||MDV.form))return true; // (21/12/2026) Modifications v3 : fenêtre ou formulaire « Fait » ouvert
   var fa=document.getElementById('mods-form-area'),w=document.getElementById('mods-w'),a=document.activeElement;
   // (19/10/2026) Modifications v2 : fenêtre de saisie ouverte, ou saisie dans le panneau de détail
   var mo=document.getElementById('m2-mo'),dr=document.getElementById('m2-drawer');
@@ -14290,7 +14291,9 @@ function _modsDeepLink(){
   function findMod(p){var r=null;(p&&p.documents||[]).some(function(d){var m=(d.mods||[]).find(function(x){return x.id===L.mod;});if(m){r={doc:d,m:m};return true;}return false;});return r;}
   (function tryGo(){
     var p=STORE&&STORE.projects&&STORE.projects[L.aff],f=findMod(p);
-    if(!f&&Date.now()-t0<20000){setTimeout(tryGo,700);return;}
+    // (21/12/2026, Modifications v3) le lien porte l'id de la modification (fiche) ; les anciens liens, l'id d'une ligne document
+    var gq=f?_modsGrp(f.m):(p&&((p.modReqs||[]).some(function(r){return r&&r.id===L.mod;})||(p.modCh||[]).some(function(c){return c&&c.grp===L.mod;}))?L.mod:null);
+    if(!gq&&Date.now()-t0<20000){setTimeout(tryGo,700);return;}
     if(!p){alert('L’affaire de ce lien ('+L.aff+') n’existe pas (ou plus) sur Pétrosphère.');return;}
     var ok=false;try{ok=CURRENT_ROLE==='admin'||hasView('modifications');}catch(e){}
     if(!ok){alert('Vous n’avez pas accès à l’onglet Modifications.\nDemandez à un administrateur le droit « Modifications de documents » (Gestion des droits).');return;}
@@ -14302,8 +14305,8 @@ function _modsDeepLink(){
     }catch(e){console.error('Lien Modifications :',e);}
     setTimeout(function(){
       // (19/10/2026, Modifications v2) la demande s'ouvre dans le panneau de détail
-      if(f&&typeof m2Open==='function'){try{M2.view='req';renderModificationsTab();m2Open(_modsGrp(f.m));}catch(e){console.error(e);}
-        if(f.m.status==='fait')_modsToast('✓ Cette modification est déjà validée'+(f.m.valByName?' par '+esc2(f.m.valByName):'')+'.',6000);
+      if(gq&&typeof mdvGo==='function'){try{mdvGo(gq);}catch(e){console.error(e);}
+        if(false)_modsToast('✓ Cette modification est déjà validée'+(f.m.valByName?' par '+esc2(f.m.valByName):'')+'.',6000);
         return;}
       var el=document.getElementById('mdx-req-'+L.mod);
       if(!el){
@@ -14544,7 +14547,7 @@ function _m2Av(nom,svc){var c=(M2_SVC[svc]||{}).c||'#0F2A2C';return '<span class
 function _m2Ref(G){var all=_m2Groups().slice().sort(function(a,b){return (a.m0._createdAt||0)-(b.m0._createdAt||0);});var i=all.findIndex(function(x){return x.id===G.id;});return 'M-'+('00'+(i+1)).slice(-3);}
 
 // ═════════ ÉCRAN ═════════
-function renderModificationsTab(){
+function _renderModificationsTabV2(){ // (21/12/2026) remplacé par Modifications v3 (renderModificationsTab plus bas)
   var w=document.getElementById('mods-w');if(!w)return;
   var aff=STORE.current,docs=_modsGetDocs(),ed=_m2CanEdit();
   if(M2.aff!==aff){M2.aff=aff;M2.open=null;M2.docOpen={};M2.flt='all';_m2CloseDrawer(true);window._modsSetupTouched=0;}
@@ -14958,7 +14961,7 @@ async function m2ClientRevOk(docId){
   d.versions=d.versions||[];d.versions.push(ver);
   saveNow();m2CloseModal();renderModificationsTab();
   if(ok.length)_modsDropOldFiles(aff,[docId],true);
-  if(mk)m2NewReq(null,{t:n||('Mise à jour suivant '+d.nom+' '+v),detail:'Suite à la révision '+v+' de « '+d.nom+' » envoyée par le client'+(n?' : '+n:'')+'.',src:docId});
+  if(mk)mdvNew({t:n||('Mise à jour suivant '+d.nom+' '+v),d:'Suite à la révision '+v+' de « '+d.nom+' » envoyée par le client'+(n?' : '+n:'')+'.',src:docId});
   else _modsToast('✓ '+esc2(d.nom)+' passe en <b>'+esc2(v)+'</b>.',4000);
 }
 // ═════════ EMAILS (brouillons .eml, comme avant) ═════════
@@ -15115,14 +15118,14 @@ function _m2PlanView(G){
   return h;
 }
 // ═════════ ENCADRÉS : Avancement (modifications en cours) et Bilan (heures, indépendant) ═════════
-function _m2AvBoxHtml(){
+function _m2AvBoxHtmlV2(){
   try{if(!(CURRENT_ROLE==='admin'||hasView('modifications')))return '';}catch(e){return '';}
   var G=_m2Groups().filter(function(g){return _m2Rst(g)!=='ok';});if(!G.length)return '';
   return '<div class="m2-avmods"><div class="m2-row"><b style="color:#C2410C;font-size:14px">🔧 Modifications en cours</b><span class="m2-note">('+G.length+') — cliquez pour ouvrir</span></div>'
     +G.map(function(g){var s=_m2Rst(g);return '<div class="m2-avm" onclick="_m2GoReq(\''+_modsJs(g.id)+'\')"><span class="m2-note" style="font-weight:800">'+_m2Ref(g)+'</span><b style="flex:1;min-width:180px">'+esc2(g.t)+'</b><span class="m2-st '+s+'">'+M2_STL[s]+'</span><span class="m2-note">'+esc2(g.who.map(function(w){return String(w.nom||w.email).split(' ')[0];}).join(', '))+'</span><span><b>'+_modsFmtH(_m2HTot(g.id))+'</b> / '+_modsFmtH(_m2EstTot(g))+'</span><span class="m2-note">fin prévue '+(g.end?_m2Fr(g.end):'—')+'</span></div>';}).join('')+'</div>';
 }
 function _m2GoReq(g){try{switchTab('modifications');if(window.PetroNav)PetroNav.render();}catch(e){}M2.view='req';renderModificationsTab();m2Open(g);}
-function _m2BilanBoxHtml(){
+function _m2BilanBoxHtmlV2(){
   try{if(!(CURRENT_ROLE==='admin'||hasView('modifications')))return '';}catch(e){return '';}
   var G=_m2Groups();if(!G.length)return '';
   var by={be:0,autom:0,chantier:0},eb={be:0,autom:0,chantier:0},tot=0,est=0;
@@ -15140,6 +15143,863 @@ function _m2BilanBoxHtml(){
     +'<div class="m2-note" style="margin-top:6px">Le détail reste dans l’onglet Modifications. Les feuilles d’heure comptent toujours dans le bilan comme avant : cet encadré ne s’y ajoute pas.</div></div>';
 }
 function _m2GoTab(){try{switchTab('modifications');if(window.PetroNav)PetroNav.render();}catch(e){}}
+// ══════════════════════════════════════════════════════════════════════════════
+// MODIFICATIONS v3 « documents + chantier » (21/12/2026, maquette maquette_modifications_v3.html validée par l'utilisateur)
+// Une modification = UNE fiche : titre, détail, pièces jointes, « concerne le chantier ? », puis 2 listes à cocher :
+// 📄 documents à mettre à jour (qui ; « ✓ Fait » = version + fichier facultatif + TEMPS PASSÉ → à valider par ELS Projet)
+// et 🔧 travaux chantier (où, qui ; « ✓ Fait » = photos + commentaire facultatifs + TEMPS PASSÉ).
+// Données (rien de converti, les anciennes demandes v2 s'affichent) :
+//  - fiche = projet.modReqs[] {id=grp, ref, t, detail, chx, files, mailAt, mailTo, byEmail, byName, date, at}
+//  - lignes « document » = documents[].mods[] (comme avant : grp, st todo/done/redo, dep, status 'fait' = validé) + m.who
+//  - lignes « chantier » = projet.modCh[] {id, grp, t, loc, who{email,nom}, st 'todo'|'ok', dBy, dByEmail, dAt, c, photos, at}
+//  - temps passé = projet.autHours[] {grp, h, svc, modId | chId} (à titre d'info : ni feuilles d'heure ni Bilan)
+// ══════════════════════════════════════════════════════════════════════════════
+(function(){
+  if(document.getElementById('mdv-css'))return;
+  var st=document.createElement('style');st.id='mdv-css';
+  st.textContent=[
+  '.mdv,#mdv-mo{--mac:#0E7C7B;--macl:#DDF1F0;--macd:#0B5554;--mbg:#F3F7F7;--mbg2:#F7FAFA;--mtx:#0F2A2C;--mtx2:#5B7576;--mtx3:#8AA0A1;--mbd:#DCE7E7;--mbd2:#C3D5D5;--mrd:#C8202F;--mok:#16A34A;--mokd:#15803D;--mokl:#E3F5E9;--mam:#B7791F;--maml:#FBF1DD;color:var(--mtx);font-size:14px;line-height:1.45}',
+  '.mdv{padding:14px 18px 50px;max-width:1400px;margin:0 auto;container-type:inline-size}',
+  '.mdv button,#mdv-mo button{font:inherit;cursor:pointer}',
+  '.mdv input,.mdv select,.mdv textarea,#mdv-mo input,#mdv-mo select,#mdv-mo textarea{font:inherit;color:var(--mtx)}',
+  '.mdv-hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}',
+  '.mdv-hd h2{margin:0;font-size:20px;font-weight:800}',
+  '.mdv-tabs{display:flex;background:#fff;border:1px solid var(--mbd);border-radius:10px;padding:3px}',
+  '.mdv-tabs button{border:0;background:none;padding:6px 14px;border-radius:7px;color:var(--mtx2);font-weight:600}',
+  '.mdv-tabs button.on{background:var(--mac);color:#fff}',
+  '.mdv-b{border:1px solid var(--mbd2);background:#fff;border-radius:8px;padding:6px 12px;color:var(--mtx);font-weight:600;white-space:nowrap}',
+  '.mdv-b:hover{border-color:var(--mac);color:var(--macd)}',
+  '.mdv-b.pri{background:var(--mac);border-color:var(--mac);color:#fff}.mdv-b.pri:hover{background:var(--macd);color:#fff}',
+  '.mdv-b.big{padding:9px 18px;font-size:14.5px;border-radius:10px}',
+  '.mdv-b.ok{background:var(--mok);border-color:var(--mok);color:#fff}.mdv-b.ok:hover{background:var(--mokd);color:#fff}',
+  '.mdv-b.sm{padding:3px 9px;font-size:12.5px;border-radius:7px}',
+  '.mdv-b.gh{border-color:transparent;background:none;color:var(--mtx2)}.mdv-b.gh:hover{color:var(--mrd)}',
+  '.mdv-b:disabled{opacity:.5;cursor:not-allowed}',
+  '.mdv-ml{margin-left:auto}',
+  '.mdv-warn{background:#FBF1DD;border:1px solid #EBD9A8;color:#6B5413;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:13px}',
+  '.mdv-warn button{border:none;background:none;color:var(--macd);font-weight:700;text-decoration:underline;padding:0}',
+  '.mdv-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}',
+  '.mdv-kpi{background:#fff;border:1px solid var(--mbd);border-radius:10px;padding:10px 14px;cursor:pointer;text-align:left}',
+  '.mdv-kpi .v{font-size:22px;font-weight:800}.mdv-kpi .l{font-size:11.5px;color:var(--mtx2);font-weight:700;letter-spacing:.3px;text-transform:uppercase}',
+  '.mdv-kpi.me .v{color:var(--mac)}.mdv-kpi.val .v{color:var(--mam)}.mdv-kpi.info{cursor:default}.mdv-kpi.info .v{color:var(--mtx2)}',
+  '.mdv-lay{display:grid;grid-template-columns:minmax(280px,360px) 1fr;gap:14px;align-items:start}',
+  '.mdv-fl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}',
+  '.mdv-chip{border:1px solid var(--mbd2);background:#fff;border-radius:20px;padding:4px 11px;font-size:12.5px;color:var(--mtx2);font-weight:600}',
+  '.mdv-chip.on{background:var(--macl);border-color:var(--mac);color:var(--macd)}',
+  '.mdv-chip .c{display:inline-block;min-width:18px;text-align:center;background:var(--mbg);border-radius:9px;padding:0 5px;margin-left:4px;font-size:11.5px}',
+  '.mdv-chip.on .c{background:#fff}',
+  '.mdv-q{width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--mbd2);border-radius:8px;margin-bottom:8px;background:#fff}',
+  '.mdv-list{display:flex;flex-direction:column;gap:8px}',
+  '.mdv-card{background:#fff;border:1px solid var(--mbd);border-radius:10px;padding:10px 12px;cursor:pointer;border-left:4px solid var(--mbd2);position:relative}',
+  '.mdv-card:hover{border-color:var(--mbd2)}',
+  '.mdv-card.sel{border-color:var(--mac);box-shadow:0 0 0 2px var(--macl);border-left-color:var(--mac)}',
+  '.mdv-card.st-run{border-left-color:var(--mam)}.mdv-card.st-done{border-left-color:var(--mok)}',
+  '.mdv-card .id{font-size:11.5px;color:var(--mtx3);font-weight:700}.mdv-card .t{font-weight:700;margin:1px 0 6px;padding-right:62px}',
+  '.mdv-card .meta{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mtx2);flex-wrap:wrap}',
+  '.mdv-card .me{position:absolute;top:9px;right:10px;background:var(--mac);color:#fff;font-size:10.5px;font-weight:700;border-radius:10px;padding:1px 7px}',
+  '.mdv-bar{height:5px;background:var(--mbg);border-radius:3px;overflow:hidden;margin:6px 0 4px}.mdv-bar i{display:block;height:100%;background:var(--mam)}',
+  '.mdv-card.st-done .mdv-bar i{background:var(--mok)}',
+  '.mdv-bdg{display:inline-block;font-size:11.5px;font-weight:700;border-radius:10px;padding:1px 8px}',
+  '.mdv-bdg.todo{background:var(--mbg);color:var(--mtx2)}.mdv-bdg.run{background:var(--maml);color:var(--mam)}.mdv-bdg.done{background:var(--mokl);color:var(--mokd)}.mdv-bdg.chx{background:#F8F2E4;color:#85621A}.mdv-bdg.val{background:var(--maml);color:var(--mam)}',
+  '.mdv-org{font-size:11.5px;color:var(--mtx2)}',
+  '.mdv-det{background:#fff;border:1px solid var(--mbd);border-radius:12px;padding:16px 18px;min-height:300px}',
+  '.mdv-det .h1{display:flex;gap:10px;align-items:flex-start}',
+  '.mdv-det .h1 .id{font-size:12px;color:var(--mtx3);font-weight:700}.mdv-det h3{margin:0;font-size:19px}',
+  '.mdv-det .sub{color:var(--mtx2);font-size:12.5px;margin-top:3px}',
+  '.mdv-txt{background:var(--mbg2);border:1px solid var(--mbd);border-radius:8px;padding:9px 12px;margin:12px 0 4px;white-space:pre-wrap}',
+  '.mdv-att{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mdv-att>span,.mdv-att>a{font-size:12px;background:var(--mbg);border:1px solid var(--mbd);border-radius:6px;padding:2px 8px;color:var(--macd)}',
+  '.mdv-sec{margin-top:18px}',
+  '.mdv-sec .sh{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:.4px;color:var(--mtx2);text-transform:uppercase;border-bottom:1px solid var(--mbd);padding-bottom:6px;margin-bottom:6px}',
+  '.mdv-sec .sh .n{color:var(--mtx3);font-weight:700}',
+  '.mdv-ln{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;padding:8px 6px;border-radius:8px}',
+  '.mdv-ln+.mdv-ln{border-top:1px dashed var(--mbd)}',
+  '.mdv-ln.mine{background:#F2FAFA}',
+  '.mdv-ck{width:22px;height:22px;border-radius:6px;border:2px solid var(--mbd2);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#fff;box-sizing:border-box}',
+  '.mdv-ck.ok{background:var(--mok);border-color:var(--mok)}.mdv-ck.val{background:var(--mam);border-color:var(--mam)}',
+  '.mdv-ln .nm{font-weight:650}.mdv-ln .in{font-size:12.5px;color:var(--mtx2)}.mdv-ln .in b{color:var(--mtx)}',
+  '.mdv-ph{display:inline-block;font-size:10.5px;font-weight:700;border-radius:5px;padding:0 6px;margin-left:6px;vertical-align:1px}',
+  '.mdv-ver{font-weight:800;color:var(--macd)}.mdv-old{text-decoration:line-through;color:var(--mtx3)}',
+  '.mdv-acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}',
+  '.mdv-why{color:var(--mrd);font-size:12px}',
+  '.mdv-frm{background:var(--mbg2);border:1px solid var(--mbd);border-radius:10px;padding:10px 12px;margin:4px 0 8px 36px;display:grid;gap:8px}',
+  '.mdv-frm label{font-size:11.5px;font-weight:700;color:var(--mtx2);display:block;margin-bottom:2px}',
+  '.mdv-frm input[type=text],.mdv-frm input[type=number],.mdv-frm textarea,.mdv-frm select{width:100%;box-sizing:border-box;padding:6px 9px;border:1px solid var(--mbd2);border-radius:7px;background:#fff}',
+  '.mdv-frm .row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.mdv-frm .row>div{flex:1;min-width:140px}',
+  '.mdv-frm label.ck{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;color:var(--mtx)}',
+  '.mdv-hint{font-size:12px;color:var(--mtx2)}.mdv-hint.nw{color:var(--macd);font-weight:600}',
+  '.mdv-add{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}.mdv-add .mdv-b{border-style:dashed;color:var(--mtx2)}',
+  '.mdv-hbox{margin-top:18px;border:1px solid var(--mbd);border-radius:10px;padding:10px 14px;background:var(--mbg2);display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+  '.mdv-hbox .tt{font-weight:800}.mdv-hbox .pp{font-size:12.5px;color:var(--mtx2)}',
+  '.mdv-doneban{margin-top:12px;background:var(--mokl);border:1px solid #BFE6CB;color:var(--mokd);border-radius:10px;padding:8px 12px;font-weight:700}',
+  '.mdv-empty{color:var(--mtx2);text-align:center;padding:50px 10px}',
+  '.mdv-reg{background:#fff;border:1px solid var(--mbd);border-radius:12px;overflow:auto}',
+  '.mdv-reg table{width:100%;border-collapse:collapse}',
+  '.mdv-reg th{text-align:left;font-size:11.5px;color:var(--mtx2);text-transform:uppercase;letter-spacing:.3px;padding:8px 12px;background:var(--mbg2);border-bottom:1px solid var(--mbd)}',
+  '.mdv-reg td{padding:9px 12px;border-bottom:1px solid var(--mbd);vertical-align:top}',
+  '.mdv-reg tr.phr td{background:#fff;font-weight:800;font-size:12px;letter-spacing:.4px;padding-top:14px}',
+  '.mdv-reg tr.hist td{background:var(--mbg2);font-size:12.5px;color:var(--mtx2)}',
+  '.mdv-reg tr.act td{background:var(--mbg2)}',
+  '.mdv-reg .v{font-size:17px;font-weight:800;color:var(--macd)}',
+  '.mdv-reg .dn{cursor:pointer}.mdv-reg .dn:hover b{text-decoration:underline}',
+  '.mdv-mlink{display:inline-block;white-space:nowrap;font-size:11.5px;font-weight:700;border-radius:10px;padding:1px 8px;margin:1px 3px 1px 0;cursor:pointer;background:var(--maml);color:var(--mam);border:none}',
+  '.mdv-mlink.d{background:var(--mbg);color:var(--mtx2)}',
+  '.mdv-lnk{border:none;background:none;color:var(--macd);font-weight:700;text-decoration:underline;padding:0 4px;font-size:12.5px}.mdv-lnk.red{color:var(--mrd)}',
+  '#mdv-mo{position:fixed;inset:0;background:rgba(15,42,44,.45);display:none;align-items:flex-start;justify-content:center;padding:40px 12px;z-index:3600;overflow:auto;font-family:inherit}',
+  '#mdv-mo.on{display:flex}',
+  '.mdv-mo{background:#fff;border-radius:14px;width:min(760px,100%);box-shadow:0 20px 60px rgba(15,42,44,.3)}',
+  '.mdv-mo .mh{padding:14px 18px;border-bottom:1px solid var(--mbd);display:flex;align-items:center;gap:10px}.mdv-mo .mh h4{margin:0;font-size:17px}',
+  '.mdv-mo .mb{padding:14px 18px;display:grid;gap:12px}',
+  '.mdv-mo .mf{padding:12px 18px;border-top:1px solid var(--mbd);display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap}',
+  '.mdv-mo label.l{font-size:11.5px;font-weight:800;color:var(--mtx2);letter-spacing:.3px;text-transform:uppercase;display:block;margin-bottom:4px}',
+  '.mdv-mo input[type=text],.mdv-mo input[type=number],.mdv-mo textarea,.mdv-mo select{width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--mbd2);border-radius:8px;background:#fff}',
+  '.mdv-mo textarea{min-height:70px;resize:vertical}',
+  '.mdv-og{display:flex;gap:6px;flex-wrap:wrap}.mdv-og button{border:1px solid var(--mbd2);background:#fff;border-radius:20px;padding:5px 12px;font-weight:600;color:var(--mtx2)}',
+  '.mdv-og button.on{background:var(--macl);border-color:var(--mac);color:var(--macd)}',
+  '.mdv-pk{border:1px solid var(--mbd);border-radius:10px;padding:8px 10px;max-height:260px;overflow:auto}',
+  '.mdv-pk .g{font-size:11px;font-weight:800;letter-spacing:.4px;margin:6px 0 2px}',
+  '.mdv-pk .r{display:grid;grid-template-columns:22px 1fr 190px;gap:8px;align-items:center;padding:3px 0}',
+  '.mdv-pk .r select{padding:3px 6px;font-size:12.5px}',
+  '.mdv-pk label.p{display:flex;gap:8px;align-items:center;padding:3px 0;font-weight:600}',
+  '.mdv-nd{display:grid;grid-template-columns:1fr 130px 110px 170px;gap:6px;margin-top:8px}',
+  '.mdv-chr{display:grid;grid-template-columns:1fr 130px 170px 28px;gap:6px;margin-bottom:6px}',
+  '.mdv-err{color:var(--mrd);font-size:12.5px;font-weight:600}',
+  '.mdv-back{display:none}',
+  '@keyframes mdvFlash{0%,100%{box-shadow:0 0 0 2px var(--macl)}50%{box-shadow:0 0 0 5px #9FCFCD}}.mdv-det.flash{animation:mdvFlash .7s 3}',
+  '@container (max-width:880px){.mdv-lay{grid-template-columns:1fr}.mdv-lay.open .mdv-lcol{display:none}.mdv-lay:not(.open) .mdv-dcol{display:none}.mdv-back{display:inline-flex}}',
+  '@container (max-width:640px){.mdv-kpis{grid-template-columns:repeat(2,1fr)}.mdv-ln{grid-template-columns:26px 1fr}.mdv-ln .mdv-acts{grid-column:2;justify-content:flex-start}.mdv-frm{margin-left:0}}',
+  '@media (max-width:700px){.mdv-pk .r{grid-template-columns:22px 1fr}.mdv-pk .r select{grid-column:2}.mdv-chr,.mdv-nd{grid-template-columns:1fr 1fr}#mdv-mo{padding:10px 6px}}'
+  ].join('');
+  document.head.appendChild(st);
+})();
+var MDV={aff:null,tab:'mods',f:'me',q:'',sel:null,open:false,form:null,modal:null,regOpen:{},fInit:false};
+// ── petits outils ──
+function _mdvLow(e){return String(e||'').trim().toLowerCase();}
+function _mdvFirst(n){return String(n||'').trim().split(/\s+/)[0]||'';}
+function _mdvFd(t){if(!t)return '';if(typeof t==='string'){var m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[3]+'/'+m[2];var m2=t.match(/^(\d{2})\/(\d{2})/);return m2?m2[1]+'/'+m2[2]:t;}var d=new Date(t);return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2);}
+function _mdvE(s){return escHtml(s==null?'':String(s));}
+function _mdvCh(p){p=p||currP();if(!Array.isArray(p.modCh))p.modCh=[];return p.modCh;}
+function _mdvName(email,fb){
+  var e=_mdvLow(email);if(!e)return fb||'';var n='';
+  _modsPeople().some(function(p){if(_mdvLow(p.email)===e&&p.nom){n=p.nom;return true;}return false;});if(n)return n;
+  var gp=(STORE&&STORE.globalPersons)||{};Object.keys(gp).some(function(k){if(_mdvLow(gp[k]&&gp[k].email)===e){n=k;return true;}return false;});if(n)return n;
+  if(e===_modsMe())return _modsMyName();
+  return fb||e.split('@')[0];
+}
+function _mdvWhoOf(m){var w=m&&(m.who||((m.to||[])[0]));return w&&w.email?{email:w.email,nom:w.nom||_mdvName(w.email)}:null;}
+function _mdvPhChip(d){var k=_modsPhOf(d),c=_modsPhCol(k);return '<span class="mdv-ph" style="background:'+c.xl+';color:'+c.xd+'">'+esc2(_modsPhLbl(k))+'</span>';}
+// état d'une ligne « document » : todo (à faire / à reprendre) · aval (fait, à valider) · ok (validé)
+function _mdvDSt(m){var s=_m2St(m);return s==='valid'?'ok':s==='done'?'aval':'todo';}
+// ── une modification = sa fiche + ses lignes documents + ses lignes chantier ──
+function _mdvGroups(){
+  var p=currP()||{},by={},order=[];
+  function g(id){if(!by[id]){by[id]={id:id,docs:[],ch:[],rec:null};order.push(id);}return by[id];}
+  (p.modReqs||[]).forEach(function(r){if(r&&r.id)g(r.id).rec=r;});
+  _modsGetDocs().forEach(function(d){(d.mods||[]).forEach(function(m){if(!m||m.direct)return;g(_modsGrp(m)).docs.push({doc:d,m:m});});});
+  (p.modCh||[]).forEach(function(c){if(c&&c.grp)g(c.grp).ch.push(c);});
+  var out=order.map(function(id){return _mdvFill(by[id]);});
+  var all=out.slice().sort(function(a,b){return (a.at||0)-(b.at||0);});
+  // n° : celui enregistré à la création ; sinon (anciennes demandes) le suivant libre dans l'ordre de création
+  var used={},k=0;all.forEach(function(G){if(G.rec&&G.rec.ref)used[G.rec.ref]=1;});
+  all.forEach(function(G){if(G.rec&&G.rec.ref){G.ref=G.rec.ref;return;}do{k++;G.ref='MOD-'+('00'+k).slice(-3);}while(used[G.ref]);});
+  return out;
+}
+function _mdvFill(G){
+  G.docs.sort(function(a,b){return (a.m._createdAt||0)-(b.m._createdAt||0);});
+  G.ch.sort(function(a,b){return (a.at||0)-(b.at||0);});
+  var r=G.rec||{},m0=(G.docs[0]&&G.docs[0].m)||{};
+  var det=r.detail!=null?r.detail:(m0.detail||'');
+  G.t=r.t||String(det).split('\n')[0].slice(0,90)||'Modification';
+  G.detail=det;G.byEmail=r.byEmail||m0.byEmail||'';G.by=r.byName||m0.byName||'';
+  G.at=r.at||m0._createdAt||(G.ch[0]&&G.ch[0].at)||0;G.files=r.files||m0.files||[];
+  G.chx=r.chx!=null?!!r.chx:G.ch.length>0;
+  return G;
+}
+function _mdvFind(g){return _mdvGroups().find(function(x){return x.id===g;})||null;}
+function _mdvLines(G){return G.docs.length+G.ch.length;}
+function _mdvDoneN(G){return G.docs.filter(function(x){return _mdvDSt(x.m)==='ok';}).length+G.ch.filter(function(c){return c.st==='ok';}).length;}
+function _mdvSt(G){var n=_mdvLines(G),d=_mdvDoneN(G);if(n&&d===n)return 'done';return (d||G.docs.some(function(x){return _mdvDSt(x.m)==='aval';}))?'run':'todo';}
+var MDV_STL={todo:'À faire',run:'En cours',done:'Terminée'};
+function _mdvValN(G){return G.docs.filter(function(x){return _mdvDSt(x.m)==='aval';}).length;}
+function _mdvMineLines(G){
+  var me=_modsMe(),n=0;if(!me)return 0;
+  G.docs.forEach(function(x){var s=_mdvDSt(x.m),w=_mdvWhoOf(x.m);if(s==='todo'&&w&&_mdvLow(w.email)===me)n++;else if(s==='aval'&&_m2CanValDoc(x.doc))n++;});
+  G.ch.forEach(function(c){if(c.st!=='ok'&&c.who&&_mdvLow(c.who.email)===me)n++;});
+  return n;
+}
+function _mdvForMe(G){return _mdvMineLines(G)>0;}
+// pastille de l'onglet : mes lignes à faire + les documents que je peux valider (affaire affichée)
+function _mdvMineCount(){try{return _mdvGroups().reduce(function(s,G){return s+_mdvMineLines(G);},0);}catch(e){return 0;}}
+// temps passé (noté à chaque « ✓ Fait »)
+function _mdvHrsOf(G){return _autHrsAll().filter(function(y){return y.x.grp===G.id&&+y.x.h>0;});}
+function _mdvHrsBy(G){var o={};_mdvHrsOf(G).forEach(function(y){var k=y.x.by||_mdvName(y.x.email)||'?';o[k]=(o[k]||0)+(+y.x.h||0);});return o;}
+function _mdvTot(G){return _mdvHrsOf(G).reduce(function(s,y){return s+(+y.x.h||0);},0);}
+function _mdvLineH(key,val){return _autHrsAll().filter(function(y){return y.x[key]===val;}).reduce(function(s,y){return s+(+y.x.h||0);},0);}
+function _mdvHTag(h){return h>0?' · ⏱ '+_modsFmtH(h):'';}
+function _mdvEnsureRec(G){
+  var p=currP();p.modReqs=p.modReqs||[];var r=p.modReqs.find(function(x){return x&&x.id===G.id;});
+  if(!r){r={id:G.id,ref:G.ref,t:G.t,detail:G.detail,byEmail:G.byEmail,byName:G.by,date:'',at:G.at||Date.now(),chx:G.chx,files:G.files||[]};p.modReqs.push(r);}
+  if(!r.ref)r.ref=G.ref;
+  return r;
+}
+function _mdvNextRef(){var G=_mdvGroups(),mx=G.length;G.forEach(function(g){var m=String(g.ref||'').match(/(\d+)$/);if(m)mx=Math.max(mx,+m[1]);});return 'MOD-'+('00'+(mx+1)).slice(-3);}
+// personnes de l'affaire (infos de l'affaire, avec email) + moi
+function _mdvPeople(extra){
+  var out=_modsPeople().map(function(p){return {email:p.email,nom:p.nom||p.email,cats:p.cats||[]};}),seen={};
+  out.forEach(function(p){seen[_mdvLow(p.email)]=1;});
+  var me=_modsMe();if(me&&!seen[me]){seen[me]=1;out.push({email:me,nom:_modsMyName()||me,cats:['Moi']});}
+  (extra||[]).forEach(function(w){if(w&&w.email&&!seen[_mdvLow(w.email)]){seen[_mdvLow(w.email)]=1;out.push({email:w.email,nom:w.nom||_mdvName(w.email),cats:[]});}});
+  return out;
+}
+function _mdvDefWho(kind){ // kind = phase d'un document, ou 'CH' pour un travail chantier
+  var ppl=_modsPeople(),re=kind==='CH'?/Chantier/:kind==='AUTOMATISME'?/Automatisme/:kind==='TABLEAUTERIE'?/Tableauterie|tudes/:/tudes/;
+  var p=ppl.find(function(x){return re.test((x.cats||[]).join('|'));});
+  return p?p.email:_modsMe();
+}
+function _mdvWhoOpts(sel,extra){
+  var s=_mdvLow(sel);
+  return _mdvPeople(extra).map(function(p){return '<option value="'+_mdvE(p.email)+'"'+(_mdvLow(p.email)===s?' selected':'')+'>'+esc2(p.nom)+((p.cats||[])[0]?' — '+esc2(p.cats[0]):'')+'</option>';}).join('');
+}
+function _mdvWhoObj(email){return email?{email:email,nom:_mdvName(email)}:null;}
+function _mdvReadH(id){var e=document.getElementById(id||'mdv-fh'),v=e?String(e.value).replace(',','.').trim():'';if(v===''||isNaN(+v)||+v<0||+v>500)return null;return +v;}
+function _mdvErr(id,msg){var e=document.getElementById(id||'mdv-ferr');if(e)e.textContent=msg||'';else if(msg)alert(msg);}
+function _mdvWide(){var w=document.getElementById('mods-w');return ((w&&w.clientWidth)||0)>920;}
+function _mdvBusyBtns(on){document.querySelectorAll('.mdv-frm button,#mdv-mo button').forEach(function(b){b.disabled=!!on;});}
+
+// ═════════ ÉCRAN ═════════
+function renderModificationsTab(){
+  var w=document.getElementById('mods-w');if(!w)return;
+  var aff=STORE.current,ed=_modsCanEdit();
+  if(MDV.aff!==aff){MDV.aff=aff;MDV.sel=null;MDV.open=false;MDV.form=null;MDV.regOpen={};MDV.q='';MDV.fInit=false;_mdvCloseModal(true);window._modsSetupTouched=0;}
+  try{_modsMarkSeen(modsUnseen(aff));}catch(e){}
+  var G=_mdvGroups();
+  if(!MDV.fInit){MDV.fInit=true;MDV.f=G.some(_mdvForMe)?'me':G.some(function(g){return _mdvSt(g)!=='done';})?'run':'all';}
+  var h='<div class="mdv"><div class="mdv-hd"><h2>Modifications</h2><div class="mdv-tabs"><button type="button" data-a="tab" data-v="mods" class="'+(MDV.tab==='mods'?'on':'')+'">🔧 Modifications</button><button type="button" data-a="tab" data-v="reg" class="'+(MDV.tab==='reg'?'on':'')+'">📄 Registre des documents</button></div>'
+    +(ed?'<button type="button" class="mdv-b pri big mdv-ml" data-a="new">＋ Nouvelle modification</button>':'')+'</div>';
+  if(ed&&!_modsPeople().length)h+='<div class="mdv-warn">Aucune personne avec un email dans les infos de l’affaire : impossible de choisir « qui » ni de préparer les emails. <button type="button" onclick="openAffaireInfos()">ℹ️ Ajouter des personnes</button></div>';
+  h+=MDV.tab==='reg'?_mdvRegView(ed):_mdvModsView(G,ed);
+  w.innerHTML=h+'</div>';
+  w.onclick=_mdvClick;w.oninput=_mdvInput;w.onchange=_mdvChange;
+  if(MDV.focus){var el=document.getElementById(MDV.focus);MDV.focus=null;if(el){try{el.focus();if(el.setSelectionRange&&el.type==='text'){var n=el.value.length;el.setSelectionRange(n,n);}}catch(e){}}}
+}
+function _mdvCounts(G){var c={me:0,run:0,done:0,all:G.length,val:0,hrs:0};G.forEach(function(g){if(_mdvForMe(g))c.me++;if(_mdvSt(g)==='done')c.done++;else c.run++;c.val+=_mdvValN(g);c.hrs+=_mdvTot(g);});return c;}
+function _mdvNorm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();}
+function _mdvFiltered(G){
+  var q=_mdvNorm(MDV.q);
+  return G.filter(function(g){var s=_mdvSt(g);
+    if(MDV.f==='me'&&!_mdvForMe(g))return false;if(MDV.f==='run'&&s==='done')return false;if(MDV.f==='done'&&s!=='done')return false;
+    if(q){var t=_mdvNorm(g.ref+' '+g.t+' '+g.detail+' '+g.docs.map(function(x){return x.doc.nom;}).join(' ')+' '+g.ch.map(function(c){return c.t+' '+(c.loc||'');}).join(' '));if(t.indexOf(q)<0)return false;}
+    return true;}).sort(function(a,b){return (b.at||0)-(a.at||0);});
+}
+function _mdvModsView(G,ed){
+  var c=_mdvCounts(G);
+  var h='<div class="mdv-kpis"><button type="button" class="mdv-kpi me" data-a="f" data-v="me"><div class="v">'+c.me+'</div><div class="l">À faire pour moi</div></button>'
+    +'<button type="button" class="mdv-kpi" data-a="f" data-v="run"><div class="v">'+c.run+'</div><div class="l">Modifications en cours</div></button>'
+    +'<button type="button" class="mdv-kpi val" data-a="f" data-v="run"><div class="v">'+c.val+'</div><div class="l">Documents à valider</div></button>'
+    +'<div class="mdv-kpi info" title="À titre d’information : ne compte ni dans les feuilles d’heure ni dans le Bilan"><div class="v">'+_modsFmtH(c.hrs)+'</div><div class="l">Heures des modifs (info)</div></div></div>';
+  var L=_mdvFiltered(G);
+  if(MDV.sel&&!G.some(function(g){return g.id===MDV.sel;}))MDV.sel=null;
+  if(!MDV.sel&&L.length&&_mdvWide())MDV.sel=L[0].id;
+  var S=MDV.sel?G.find(function(g){return g.id===MDV.sel;}):null;
+  h+='<div class="mdv-lay'+(MDV.open&&S?' open':'')+'"><div class="mdv-lcol"><div class="mdv-fl">'+[['me','Pour moi',c.me],['run','En cours',c.run],['done','Terminées',c.done],['all','Toutes',c.all]].map(function(f){return '<button type="button" class="mdv-chip'+(MDV.f===f[0]?' on':'')+'" data-a="f" data-v="'+f[0]+'">'+f[1]+'<span class="c">'+f[2]+'</span></button>';}).join('')+'</div>'
+    +'<input class="mdv-q" id="mdv-q" placeholder="Rechercher (n°, document, PAE…)" aria-label="Rechercher une modification" value="'+_mdvE(MDV.q)+'" data-c="q"><div class="mdv-list">';
+  if(!L.length)h+='<div class="mdv-empty">'+(MDV.f==='me'?'Rien à faire pour vous 👍':G.length?'Aucune modification ici.':'Aucune modification pour l’instant.'+(ed?'<br>Cliquez sur « ＋ Nouvelle modification ».':''))+'</div>';
+  L.forEach(function(g){
+    var s=_mdvSt(g),dn=g.docs.filter(function(x){return _mdvDSt(x.m)==='ok';}).length,cn=g.ch.filter(function(x){return x.st==='ok';}).length,v=_mdvValN(g),tot=_mdvTot(g);
+    h+='<div class="mdv-card st-'+s+(S&&g.id===S.id?' sel':'')+'" data-a="sel" data-v="'+_mdvE(g.id)+'" role="button" tabindex="0">'+(_mdvForMe(g)?'<span class="me">Pour vous</span>':'')
+      +'<div class="id">'+esc2(g.ref)+(g.chx?' · <span class="mdv-org">🔧 Chantier</span>':'')+'</div><div class="t">'+esc2(g.t)+'</div>'
+      +'<div class="mdv-bar"><i style="width:'+Math.round(100*_mdvDoneN(g)/Math.max(1,_mdvLines(g)))+'%"></i></div>'
+      +'<div class="meta"><span class="mdv-bdg '+s+'">'+MDV_STL[s]+'</span><span>📄 '+dn+'/'+g.docs.length+'</span>'+(g.chx?'<span>🔧 '+cn+'/'+g.ch.length+'</span>':'')+(v?'<span class="mdv-bdg val">'+v+' à valider</span>':'')+(tot?'<span>⏱ '+_modsFmtH(tot)+'</span>':'')+'</div></div>';
+  });
+  h+='</div></div><div class="mdv-dcol">'+(S?_mdvDetHtml(S,ed):'<div class="mdv-det"><div class="mdv-empty">Choisissez une modification à gauche.</div></div>')+'</div></div>';
+  return h;
+}
+function _mdvDetHtml(G,ed){
+  var s=_mdvSt(G),chDone=G.ch.some(function(c){return c.st==='ok';}),started=_mdvDoneN(G)>0||_mdvValN(G)>0,r=G.rec||{};
+  var h='<div class="mdv-det" id="mdv-det"><button type="button" class="mdv-b sm mdv-back" data-a="back">‹ Liste</button><div class="h1"><div style="flex:1;min-width:0"><div class="id">'+esc2(G.ref)+'</div><h3>'+esc2(G.t)+'</h3>'
+    +'<div class="sub">Créée'+(G.by?' par '+esc2(G.by):'')+(G.at?' le '+_mdvFd(G.at):'')+' · <span class="mdv-bdg '+s+'">'+MDV_STL[s]+' ('+_mdvDoneN(G)+'/'+_mdvLines(G)+')</span> · '
+    +(G.chx?'<span class="mdv-bdg chx">🔧 Concerne le chantier</span>':'<span class="mdv-bdg todo">Ne concerne pas le chantier</span>')
+    +(ed&&s!=='done'&&!chDone?' <button type="button" class="mdv-lnk" data-a="chx">changer</button>':'')+'</div>'
+    +(r.mailAt?'<div class="sub">✉ Email « à faire » préparé le '+_mdvFd(r.mailAt)+((r.mailTo||[]).length?' pour '+esc2(r.mailTo.map(function(w){return _mdvFirst(w.nom||w.email);}).join(', ')):'')+'</div>':'')
+    +'</div><div class="mdv-acts">'+(ed?'<button type="button" class="mdv-b sm" data-a="mail">✉ Prévenir</button>':'')+(ed&&!started?'<button type="button" class="mdv-b sm gh" data-a="delmod" title="Supprimer la modification" aria-label="Supprimer la modification">🗑</button>':'')+'</div></div>';
+  if(G.detail)h+='<div class="mdv-txt">'+esc2(G.detail)+'</div>';
+  if((G.files||[]).length)h+='<div class="mdv-att">'+G.files.map(function(f){return f.path?_modsFileA(f.path,f.name):'<span>📎 '+esc2(f.name)+'</span>';}).join('')+'</div>';
+  // documents
+  h+='<div class="mdv-sec"><div class="sh">📄 Documents à mettre à jour <span class="n">'+G.docs.filter(function(x){return _mdvDSt(x.m)==='ok';}).length+'/'+G.docs.length+'</span></div>';
+  if(!G.docs.length)h+='<div class="mdv-hint" style="padding:6px">Aucun document touché.</div>';
+  G.docs.forEach(function(x){h+=_mdvDocLine(G,x,ed);});
+  if(ed&&s!=='done')h+='<div class="mdv-add"><button type="button" class="mdv-b sm" data-a="adddoc">＋ Document</button></div>';
+  if(MDV.form&&MDV.form.k==='adddoc')h+=_mdvAddDocForm(G);
+  h+='</div>';
+  if(G.chx){
+    h+='<div class="mdv-sec"><div class="sh">🔧 Travaux chantier <span class="n">'+G.ch.filter(function(c){return c.st==='ok';}).length+'/'+G.ch.length+'</span></div>';
+    if(!G.ch.length)h+='<div class="mdv-hint" style="padding:6px">Rien à faire sur le chantier.</div>';
+    G.ch.forEach(function(c){h+=_mdvChLine(G,c,ed);});
+    if(ed&&s!=='done')h+='<div class="mdv-add"><button type="button" class="mdv-b sm" data-a="addch">＋ Travail chantier</button></div>';
+    if(MDV.form&&MDV.form.k==='addch')h+=_mdvAddChForm();
+    h+='</div>';
+  }
+  var HB=_mdvHrsBy(G),hu=Object.keys(HB);
+  if(s==='done')h+='<div class="mdv-doneban">✓ Modification terminée</div>';
+  if(hu.length)h+='<div class="mdv-hbox"><span class="tt">⏱ '+_modsFmtH(_mdvTot(G))+'</span><span class="pp">'+hu.map(function(u){return esc2(u)+' '+_modsFmtH(HB[u]);}).join(' · ')+' — à titre d’info pour l’affaire, hors feuilles d’heure</span></div>';
+  return h+'</div>';
+}
+function _mdvVerOf(d,id){return (d.versions||[]).find(function(v){return v.id===id;})||null;}
+function _mdvDocLine(G,x,ed){
+  var d=x.doc,m=x.m,st=_mdvDSt(m),l=_modsLatest(d),w=_mdvWhoOf(m),me=_modsMe(),dep=m.dep||null;
+  var mine=(st==='todo'&&w&&_mdvLow(w.email)===me)||(st==='aval'&&_m2CanValDoc(d)),mj=_mdvE(m.id),hh=_mdvLineH('modId',m.id);
+  var h='<div class="mdv-ln'+(mine?' mine':'')+'"><div class="mdv-ck '+(st==='ok'?'ok':st==='aval'?'val':'')+'">'+(st==='ok'?'✓':st==='aval'?'…':'')+'</div><div style="min-width:0"><div class="nm">'+esc2(d.nom)+_mdvPhChip(d)+'</div><div class="in">';
+  if(st==='todo'){
+    h+=(w?'À faire par <b>'+esc2(_mdvFirst(w.nom))+'</b>':'À faire')+' · version actuelle '+(l?'<span class="mdv-ver">'+esc2(_modsVerLbl(l.version))+'</span>':'—')+_mdvHTag(hh)
+      +(_m2St(m)==='redo'&&m.reason?'<div class="mdv-why">↩ À reprendre'+(m.redoBy?' ('+esc2(_mdvFirst(m.redoBy))+')':'')+' : '+esc2(m.reason)+'</div>':'');
+  }else if(st==='aval'){
+    var fs=(dep&&dep.files)||[];
+    h+='Fait par '+esc2(_mdvFirst(dep&&dep.byName||''))+(dep&&dep.at?' le '+_mdvFd(dep.at):'')+' · '
+      +(dep&&dep.same?'même version <span class="mdv-ver">'+esc2(_modsVerLbl(dep.nv))+'</span>':(l?'<span class="mdv-old">'+esc2(_modsVerLbl(l.version))+'</span> → ':'')+'<span class="mdv-ver">'+esc2(_modsVerLbl(dep&&dep.nv))+'</span>')
+      +(fs.length?' · '+fs.map(function(f){return f.path?_modsFileA(f.path,f.name):esc2(f.name);}).join(' '):' · sans fichier')+_mdvHTag(hh)
+      +' — <b style="color:var(--mam)">à valider (ELS Projet'+(_modsPhOf(d)==='AUTOMATISME'?' ou Automatisme':'')+')</b>'
+      +(dep&&dep.mailAt?' · <span class="mdv-hint">✉ email préparé le '+_mdvFd(dep.mailAt)+'</span>':'');
+  }else{
+    var v=m.verId?_mdvVerOf(d,m.verId):null,vl=dep?dep.nv:(v?v.version:'');
+    h+=(vl?'<span class="mdv-ver">'+esc2(_modsVerLbl(vl))+'</span>'+(dep&&dep.same||m.noNewVer?' (même version)':''):'')
+      +(dep&&(dep.files||[]).length?' · '+dep.files.map(function(f){return f.path?_modsFileA(f.path,f.name):esc2(f.name);}).join(' '):'')
+      +((dep&&dep.byName)||m.doneBy?' · fait par '+esc2(_mdvFirst((dep&&dep.byName)||m.doneBy))+(dep&&dep.at?' le '+_mdvFd(dep.at):m.doneAt?' le '+_mdvFd(m.doneAt):''):'')
+      +_mdvHTag(hh)+(m.valByName?' · ✓ validé par '+esc2(_mdvFirst(m.valByName))+(m.valAt?' le '+_mdvFd(m.valAt):''):' · ✓ fait');
+  }
+  h+='</div></div><div class="mdv-acts">';
+  if(st==='todo'&&ed)h+='<button type="button" class="mdv-b sm'+(w&&_mdvLow(w.email)===me?' ok':'')+'" data-a="ddone" data-v="'+mj+'">✓ Fait</button><button type="button" class="mdv-b sm gh" data-a="drm" data-v="'+mj+'" title="Retirer de la modification" aria-label="Retirer de la modification">✕</button>';
+  else if(st==='aval'){
+    if(_m2CanValDoc(d))h+='<button type="button" class="mdv-b sm ok" data-a="dval" data-v="'+mj+'">✓ Valider</button><button type="button" class="mdv-b sm" data-a="dredo" data-v="'+mj+'">↩ À reprendre</button>';
+    if(ed&&dep&&_mdvLow(dep.byEmail)===me)h+='<button type="button" class="mdv-b sm" data-a="dmail" data-v="'+mj+'">✉ '+(dep.mailAt?'Renvoyer l’email':'Email de validation')+'</button><button type="button" class="mdv-b sm gh" data-a="dundo" data-v="'+mj+'" title="Annuler « Fait »" aria-label="Annuler « Fait »">↺</button>';
+  }
+  h+='</div></div>';
+  if(MDV.form&&MDV.form.id===m.id&&MDV.form.k==='ddone')h+=_mdvDoneForm(d,m);
+  if(MDV.form&&MDV.form.id===m.id&&MDV.form.k==='dredo')h+='<div class="mdv-frm"><div><label for="mdv-fwhy">Pourquoi le reprendre ? (sera dans l’email)</label><input type="text" id="mdv-fwhy" placeholder="Ex. : il manque le repère de P-105 folio 12"></div><div class="row"><span class="mdv-err" id="mdv-ferr"></span><button type="button" class="mdv-b sm mdv-ml" data-a="cancel">Annuler</button><button type="button" class="mdv-b sm pri" data-a="dredook" data-v="'+mj+'">Renvoyer à '+esc2(_mdvFirst(dep&&dep.byName||'la personne'))+'</button></div></div>';
+  return h;
+}
+function _mdvValTo(docs){
+  var aut=docs.some(function(d){return _modsPhOf(d)==='AUTOMATISME';}),me=_modsMe();
+  return _modsPeople().filter(function(p){var c=(p.cats||[]).join('|');return _mdvLow(p.email)!==me&&(/ELS Projet/.test(c)||(aut&&/Automatisme/.test(c)));}).map(function(p){return {email:p.email,nom:p.nom||p.email};});
+}
+function _mdvDoneForm(d,m){
+  var l=_modsLatest(d),pre=_m2St(m)==='redo'&&m.dep?m.dep.nv:(l?l.version:''),to=_mdvValTo([d]);
+  return '<div class="mdv-frm"><div class="row"><div><label for="mdv-fv">Version du document *</label><input type="text" id="mdv-fv" value="'+_mdvE(pre)+'" data-c="fv" data-v="'+_mdvE(d.id)+'"></div>'
+    +'<div><label for="mdv-ff">Fichier (facultatif)</label><input type="file" id="mdv-ff" multiple></div>'
+    +'<div style="max-width:150px"><label for="mdv-fh">⏱ Temps passé (h) *</label><input type="number" id="mdv-fh" min="0" step="0.25" placeholder="Ex. : 2,5"></div></div>'
+    +'<div class="mdv-hint" id="mdv-fvh">'+_mdvVerHint(d,pre)+'</div>'
+    +(to.length?'<label class="ck"><input type="checkbox" id="mdv-fmail" checked> ✉ Préparer l’email de validation pour '+esc2(to.map(function(t){return t.nom;}).join(', '))+'</label>'
+      :'<div class="mdv-hint">Aucune personne « ELS Projet » avec un email dans les infos de l’affaire : pas d’email de validation.</div>')
+    +'<div class="row"><span class="mdv-err" id="mdv-ferr"></span><button type="button" class="mdv-b sm mdv-ml" data-a="cancel">Annuler</button><button type="button" class="mdv-b sm ok" data-a="ddoneok" data-v="'+_mdvE(m.id)+'">✓ Fait — envoyer en validation</button></div></div>';
+}
+function _mdvVerHint(d,v){
+  var l=_modsLatest(d);
+  if(!_m2VerNorm(v))return '<span class="mdv-err">Indiquez la version.</span>';
+  if(l&&_m2VerNorm(v)===_m2VerNorm(l.version))return '→ même version '+esc2(_modsVerLbl(l.version))+' (l’indice ne change pas)';
+  if((d.versions||[]).some(function(o){return _m2VerNorm(o.version)===_m2VerNorm(v);}))return '<span class="mdv-err">⚠ C’est une ancienne version de ce document.</span>';
+  return '<span class="mdv-hint nw">→ nouvelle version '+esc2(_modsVerLbl(v))+(l?' (remplacera '+esc2(_modsVerLbl(l.version))+')':'')+'</span>';
+}
+function _mdvChLine(G,c,ed){
+  var me=_modsMe(),mine=c.st!=='ok'&&c.who&&_mdvLow(c.who.email)===me,cj=_mdvE(c.id),hh=_mdvLineH('chId',c.id);
+  var h='<div class="mdv-ln'+(mine?' mine':'')+'"><div class="mdv-ck '+(c.st==='ok'?'ok':'')+'">'+(c.st==='ok'?'✓':'')+'</div><div style="min-width:0"><div class="nm">'+esc2(c.t)+(c.loc?' <span class="mdv-ph" style="background:#F8F2E4;color:#85621A">'+esc2(c.loc)+'</span>':'')+'</div><div class="in">';
+  if(c.st!=='ok')h+=c.who?'À faire par <b>'+esc2(_mdvFirst(c.who.nom||_mdvName(c.who.email)))+'</b>':'À faire';
+  else h+='Fait par '+esc2(_mdvFirst(c.dBy||''))+(c.dAt?' le '+_mdvFd(c.dAt):'')+_mdvHTag(hh)+((c.photos||[]).length?' · 📷 '+c.photos.map(function(f,i){return f.path?_modsFileA(f.path,'photo '+(i+1)):'';}).join(' '):'')+(c.c?' · 💬 '+esc2(c.c):'');
+  h+='</div></div><div class="mdv-acts">';
+  if(c.st!=='ok'&&ed)h+='<button type="button" class="mdv-b sm'+(mine?' ok':'')+'" data-a="cdone" data-v="'+cj+'">✓ Fait</button><button type="button" class="mdv-b sm gh" data-a="crm" data-v="'+cj+'" title="Retirer" aria-label="Retirer ce travail">✕</button>';
+  else if(c.st==='ok'&&ed&&_mdvLow(c.dByEmail)===me&&_mdvSt(G)!=='done')h+='<button type="button" class="mdv-b sm gh" data-a="cundo" data-v="'+cj+'" title="Remettre à faire" aria-label="Remettre à faire">↺</button>';
+  h+='</div></div>';
+  if(MDV.form&&MDV.form.k==='cdone'&&MDV.form.id===c.id)h+='<div class="mdv-frm"><div class="row"><div><label for="mdv-fph">📷 Photos (facultatif)</label><input type="file" id="mdv-fph" accept="image/*" capture="environment" multiple></div><div><label for="mdv-fc">Commentaire (facultatif)</label><input type="text" id="mdv-fc" placeholder="Ex. : câble repéré TC-105"></div>'
+    +'<div style="max-width:150px"><label for="mdv-fh">⏱ Temps passé (h) *</label><input type="number" id="mdv-fh" min="0" step="0.25" placeholder="Ex. : 2,5"></div></div>'
+    +'<div class="row"><span class="mdv-err" id="mdv-ferr"></span><button type="button" class="mdv-b sm mdv-ml" data-a="cancel">Annuler</button><button type="button" class="mdv-b sm ok" data-a="cdoneok" data-v="'+cj+'">✓ C’est fait</button></div></div>';
+  return h;
+}
+function _mdvAddDocForm(G){
+  var have={};G.docs.forEach(function(x){have[x.doc.id]=1;});
+  var opts=_MODS_PH_ALL.map(function(p){var ds=_modsGetDocs().filter(function(d){return _modsPhOf(d)===p.k&&!have[d.id];});
+    return ds.length?'<optgroup label="'+_mdvE(p.l)+'">'+ds.map(function(d){var l=_modsLatest(d);return '<option value="'+_mdvE(d.id)+'">'+esc2(d.nom)+' ('+esc2(l?_modsVerLbl(l.version):'—')+')</option>';}).join('')+'</optgroup>':'';}).join('');
+  return '<div class="mdv-frm"><div class="row"><div><label for="mdv-fd">Document</label><select id="mdv-fd" data-c="fd">'+opts+'<option value="__new"'+(opts?'':' selected')+'>＋ Nouveau document…</option></select></div>'
+    +'<div><label for="mdv-fw">Qui le met à jour ?</label><select id="mdv-fw">'+_mdvWhoOpts(_mdvDefWho('ETUDE'))+'</select></div></div>'
+    +'<div class="row" id="mdv-fnew" style="'+(opts?'display:none':'')+'"><div><label for="mdv-fnn">Nom du nouveau document *</label><input type="text" id="mdv-fnn"></div><div><label for="mdv-fnp">Phase</label><select id="mdv-fnp">'+_MODS_PH_ALL.map(function(p){return '<option value="'+p.k+'">'+esc2(p.l)+'</option>';}).join('')+'</select></div><div><label for="mdv-fnv">Version actuelle *</label><input type="text" id="mdv-fnv" placeholder="Ind. A"></div></div>'
+    +'<div class="row"><span class="mdv-err" id="mdv-ferr"></span><button type="button" class="mdv-b sm mdv-ml" data-a="cancel">Annuler</button><button type="button" class="mdv-b sm pri" data-a="adddocok">Ajouter</button></div></div>';
+}
+function _mdvAddChForm(){
+  return '<div class="mdv-frm"><div class="row"><div style="flex:2"><label for="mdv-ft">Travail à faire *</label><input type="text" id="mdv-ft" placeholder="Ex. : Raccorder P-105 au bornier X12"></div><div><label for="mdv-fl">Où ?</label><input type="text" id="mdv-fl" placeholder="PAE 3, MCC, Skid 2…"></div><div><label for="mdv-fw">Qui ?</label><select id="mdv-fw">'+_mdvWhoOpts(_mdvDefWho('CH'))+'</select></div></div>'
+    +'<div class="row"><span class="mdv-err" id="mdv-ferr"></span><button type="button" class="mdv-b sm mdv-ml" data-a="cancel">Annuler</button><button type="button" class="mdv-b sm pri" data-a="addchok">Ajouter</button></div></div>';
+}
+// ═════════ REGISTRE DES DOCUMENTS ═════════
+function _mdvRegView(ed){
+  var docs=_modsGetDocs(),G=_mdvGroups();
+  var h='<div id="mods-form-area"></div>';
+  if(!docs.length){
+    return h+(ed?'<div class="mdx-card mdx-setup" id="mdx-setup">'+_modsSetupHtml(true)+'</div>':'<div class="mdv-reg"><div class="mdv-empty">Aucun document pour cette affaire.</div></div>');
+  }
+  var hasOld=ed&&docs.some(function(d){return _modsOldFiles(d).length;});
+  h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+(ed?'<button type="button" class="mdv-b sm" data-a="regadd" data-v="ELS">＋ Document ELS</button><button type="button" class="mdv-b sm" data-a="regadd" data-v="CLIENT">＋ Document client</button>':'')
+    +'<span class="mdv-ml"></span><button type="button" class="mdv-b sm" onclick="modsExportAll()">⬇ Exporter (.zip)</button>'+(hasOld?'<button type="button" class="mdv-b sm" onclick="modsDropAllOldFiles()">🧹 Anciens fichiers</button>':'')+'</div>';
+  h+='<div class="mdv-reg"><table><thead><tr><th style="width:32%">Document</th><th>Version à jour</th><th>Fichier</th><th>Modifications</th><th></th></tr></thead><tbody>';
+  _MODS_PH_ALL.forEach(function(p){
+    var ds=docs.filter(function(d){return _modsPhOf(d)===p.k;}).sort(function(a,b){return (a._createdAt||0)-(b._createdAt||0);});if(!ds.length)return;
+    var c=_modsPhCol(p.k);
+    h+='<tr class="phr"><td colspan="5" style="color:'+c.xd+'">● '+esc2(p.l.toUpperCase())+'</td></tr>';
+    ds.forEach(function(d){
+      var vs=_modsVersSorted(d),l=vs[0]||null,dj=_mdvE(d.id),op=!!MDV.regOpen[d.id];
+      var ms=G.filter(function(g){return g.docs.some(function(x){return x.doc===d;});});
+      var file;
+      if(l&&_modsVerFiles(l).length)file=_modsFileLink(l);
+      else{var lf=vs.find(function(v){return _modsVerHasFile(v);});file=lf?'<span class="mdv-hint">sans fichier · dernier fichier : '+_modsFileLink(lf)+'</span>':'<span class="mdv-hint">—</span>';}
+      h+='<tr><td class="dn" data-a="regopen" data-v="'+dj+'"><b>'+esc2(d.nom)+'</b></td><td>'+(l?'<span class="v">'+esc2(_modsVerLbl(l.version))+'</span> <span class="mdv-hint">'+esc2(l.date||'')+'</span>':'—')+'</td><td>'+file+'</td>'
+        +'<td>'+ms.map(function(g){var x=g.docs.find(function(y){return y.doc===d;}),ok=_mdvDSt(x.m)==='ok';return '<button type="button" class="mdv-mlink'+(ok?' d':'')+'" data-a="goto" data-v="'+_mdvE(g.id)+'" title="'+_mdvE(g.t)+'">'+(ok?'✓ ':'⏳ ')+esc2(g.ref)+'</button>';}).join('')+'</td>'
+        +'<td style="white-space:nowrap"><button type="button" class="mdv-b sm gh" data-a="regopen" data-v="'+dj+'" aria-expanded="'+op+'">'+(op?'▴':'▾')+' '+(vs.length>1?(vs.length-1)+' ancienne'+(vs.length>2?'s':''):'détail')+'</button></td></tr>';
+      if(op){
+        vs.slice(1).forEach(function(v){h+='<tr class="hist"><td style="padding-left:28px">remplacée — ne plus utiliser</td><td><span class="mdv-old">'+esc2(_modsVerLbl(v.version))+'</span> '+esc2(v.date||'')+'</td><td>'+(_modsVerFiles(v).length?_modsFileLink(v):'')+'</td><td colspan="2">'+esc2(v.note||'')+'</td></tr>';});
+        if(ed)h+='<tr class="act"><td colspan="5"><div style="display:flex;gap:6px;flex-wrap:wrap">'
+          +(_modsPhOf(d)==='CLIENT'?'<button type="button" class="mdv-b sm pri" onclick="m2ClientRev(\''+_modsJs(d.id)+'\')">⬆ Nouvelle révision reçue du client</button>':'')
+          +'<button type="button" class="mdv-b sm" data-a="newdoc" data-v="'+dj+'">＋ Modification sur ce document</button>'
+          +'<button type="button" class="mdv-b sm" data-a="regform" data-v="'+dj+'" data-f="ver">'+(l?'⬆ Version directe (sans modification)':'⬆ Déposer la 1re version')+'</button>'
+          +'<button type="button" class="mdv-b sm" data-a="regform" data-v="'+dj+'" data-f="ren">✎ Renommer</button>'
+          +'<button type="button" class="mdv-b sm" data-a="regform" data-v="'+dj+'" data-f="mov">⇄ Changer de phase</button>'
+          +'<button type="button" class="mdv-b sm gh" onclick="modDeleteDoc(\''+_modsJs(d.id)+'\')">✕ Supprimer</button></div></td></tr>';
+      }
+    });
+  });
+  return h+'</tbody></table></div><div class="mdv-hint" style="margin-top:8px">Une version validée dans une modification met ce registre à jour toute seule. Seul le fichier de la dernière version reste sur le site.</div>';
+}
+// ═════════ FENÊTRES (nouvelle modification, prévenir) ═════════
+function _mdvShell(){
+  var mo=document.getElementById('mdv-mo');if(mo)return mo;
+  mo=document.createElement('div');mo.id='mdv-mo';mo.setAttribute('role','dialog');mo.setAttribute('aria-modal','true');document.body.appendChild(mo);
+  mo.onclick=_mdvClick;mo.oninput=_mdvInput;mo.onchange=_mdvChange;
+  document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(MDV.modal){_mdvCloseModal();}else if(MDV.form&&document.getElementById('mods-w')){MDV.form=null;renderModificationsTab();}});
+  return mo;
+}
+function _mdvCloseModal(silent){MDV.modal=null;var mo=document.getElementById('mdv-mo');if(mo){mo.classList.remove('on');mo.innerHTML='';}}
+function _mdvDrawModal(){
+  var mo=_mdvShell(),md=MDV.modal;if(!md){_mdvCloseModal();return;}
+  var keep=mo.scrollTop,h='<div class="mdv-mo">';
+  if(md.k==='new'){
+    var n=md.n,docs=_modsGetDocs();
+    h+='<div class="mh"><h4>＋ Nouvelle modification</h4><button type="button" class="mdv-b sm gh mdv-ml" data-a="close" aria-label="Fermer">✕</button></div><div class="mb">'
+      +'<div><label class="l" for="mdv-nt">Titre *</label><input type="text" id="mdv-nt" data-c="nt" value="'+_mdvE(n.t)+'" placeholder="Ex. : Ajout de la pompe de secours P-105"></div>'
+      +'<div><label class="l" for="mdv-nd">Détail</label><textarea id="mdv-nd" data-c="nd" placeholder="Ce qui change, pourquoi…">'+esc2(n.d)+'</textarea></div>'
+      +'<div><label class="l" for="mdv-nf">Pièces jointes (facultatif)</label><input type="file" id="mdv-nf" data-c="nf" multiple>'
+      +(n.files.length?'<div class="mdv-att">'+n.files.map(function(f,i){return '<span>📎 '+esc2(f.name)+' <button type="button" class="mdv-lnk red" data-a="nfrm" data-v="'+i+'" aria-label="Retirer ce fichier">✕</button></span>';}).join('')+'</div>':'')
+      +'<div class="mdv-hint">Le mail du client : glissez-le directement dans le brouillon Outlook qui va s’ouvrir.</div></div>'
+      +'<div><label class="l">Est-ce que ça concerne le chantier ? *</label><div class="mdv-og"><button type="button" data-a="nchx" data-v="1" class="'+(n.chx===true?'on':'')+'">🔧 Oui, il y a des travaux sur le chantier</button><button type="button" data-a="nchx" data-v="0" class="'+(n.chx===false?'on':'')+'">Non, documents seulement</button></div></div>';
+    h+='<div><label class="l">📄 Documents à mettre à jour</label><div class="mdv-pk">'
+      +_MODS_PH_ALL.map(function(p){var ds=docs.filter(function(d){return _modsPhOf(d)===p.k;});var c=_modsPhCol(p.k);
+        return ds.length?'<div class="g" style="color:'+c.xd+'">'+esc2(p.l.toUpperCase())+'</div>'+ds.map(function(d){var on=n.docs[d.id],l=_modsLatest(d);
+          return '<div class="r"><input type="checkbox" data-c="ndoc" data-v="'+_mdvE(d.id)+'" id="mdv-nk-'+_mdvE(d.id)+'"'+(on!=null?' checked':'')+'><label for="mdv-nk-'+_mdvE(d.id)+'" style="cursor:pointer">'+esc2(d.nom)+' <span class="mdv-hint">'+esc2(l?_modsVerLbl(l.version):'pas de version')+'</span></label>'
+            +(on!=null?'<select data-c="nwho" data-v="'+_mdvE(d.id)+'" aria-label="Qui met à jour '+_mdvE(d.nom)+'">'+_mdvWhoOpts(on)+'</select>':'<span></span>')+'</div>';}).join(''):'';}).join('')
+      +(docs.length?'':'<div class="mdv-hint">Pas encore de document dans cette affaire : ajoutez-en un ci-dessous.</div>')
+      +'<div class="g" style="color:var(--mtx2)">＋ NOUVEAU DOCUMENT (facultatif)</div><div class="mdv-nd"><input type="text" data-c="nnd" data-f="nm" value="'+_mdvE(n.nd.nm)+'" placeholder="Nom du nouveau document" aria-label="Nom du nouveau document">'
+      +'<select data-c="nnd" data-f="ph" aria-label="Phase du nouveau document">'+_MODS_PH_ALL.map(function(p){return '<option value="'+p.k+'"'+(n.nd.ph===p.k?' selected':'')+'>'+esc2(p.l)+'</option>';}).join('')+'</select>'
+      +'<input type="text" data-c="nnd" data-f="v" value="'+_mdvE(n.nd.v)+'" placeholder="Version *" aria-label="Version actuelle du nouveau document">'
+      +'<select data-c="nnd" data-f="who" aria-label="Qui le met à jour">'+_mdvWhoOpts(n.nd.who)+'</select></div></div></div>';
+    if(n.chx===true)h+='<div><label class="l">🔧 Travaux chantier</label>'+n.ch.map(function(c,i){return '<div class="mdv-chr"><input type="text" data-c="nch" data-f="t" data-i="'+i+'" value="'+_mdvE(c.t)+'" placeholder="Travail à faire" aria-label="Travail à faire"><input type="text" data-c="nch" data-f="loc" data-i="'+i+'" value="'+_mdvE(c.loc)+'" placeholder="Où ? (PAE 3…)" aria-label="Où"><select data-c="nch" data-f="who" data-i="'+i+'" aria-label="Qui">'+_mdvWhoOpts(c.who)+'</select><button type="button" class="mdv-b sm gh" data-a="nchrm" data-v="'+i+'" aria-label="Retirer cette ligne">✕</button></div>';}).join('')
+      +'<button type="button" class="mdv-b sm" style="border-style:dashed" data-a="nchadd">＋ Ajouter une ligne</button></div>';
+    var me=_modsMe(),ppl=_mdvPeople().filter(function(p){return _mdvLow(p.email)!==me;});
+    h+='<div><label class="l">✉ Envoyer l’email à (personnes de l’affaire)</label><div class="mdv-pk" style="max-height:none">'
+      +(ppl.length?ppl.map(function(p){return '<label class="p"><input type="checkbox" data-c="nto" data-v="'+_mdvE(p.email)+'"'+(_mdvToChecked(n,p)?' checked':'')+'> '+esc2(p.nom)+' <span class="mdv-hint">'+esc2((p.cats||[]).join(', '))+'</span></label>';}).join('')
+        :'<div class="mdv-hint">Aucune personne avec un email dans les infos de l’affaire (ℹ️ Infos de l’affaire).</div>')
+      +'</div><div class="mdv-hint">Cochées d’office : les personnes qui ont quelque chose à faire et l’ELS Projet. L’email part avec le détail, ce qu’il y a à faire et les pièces jointes.</div></div>';
+    h+='</div><div class="mf"><span class="mdv-err" id="mdv-nerr" style="margin-right:auto"></span><button type="button" class="mdv-b" data-a="close">Annuler</button><button type="button" class="mdv-b pri" data-a="newok">'+(ppl.length?'Créer et préparer l’email':'Créer')+'</button></div>';
+  }else if(md.k==='mail'){
+    var G=_mdvFind(md.id);if(!G){_mdvCloseModal();return;}
+    var who={},me2=_modsMe();
+    G.docs.forEach(function(x){var w=_mdvWhoOf(x.m);if(w&&_mdvDSt(x.m)==='todo')who[_mdvLow(w.email)]=1;});
+    G.ch.forEach(function(c){if(c.who&&c.st!=='ok')who[_mdvLow(c.who.email)]=1;});
+    if(G.byEmail)who[_mdvLow(G.byEmail)]=1;delete who[me2];
+    var pp=_mdvPeople().filter(function(p){return _mdvLow(p.email)!==me2;});
+    h+='<div class="mh"><h4>✉ Prévenir — '+esc2(G.ref)+'</h4><button type="button" class="mdv-b sm gh mdv-ml" data-a="close" aria-label="Fermer">✕</button></div><div class="mb"><div class="mdv-hint">Un email tout prêt (brouillon Outlook) : titre, détail, ce qui est fait, ce qui reste à faire, lien vers la modification.</div>'
+      +(pp.length?pp.map(function(p){return '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="mdv-mailu" value="'+_mdvE(p.email)+'" data-nom="'+_mdvE(p.nom)+'"'+(who[_mdvLow(p.email)]?' checked':'')+'> '+esc2(p.nom)+' <span class="mdv-hint">'+esc2((p.cats||[]).join(', '))+'</span></label>';}).join(''):'<div class="mdv-hint">Aucune personne avec un email dans les infos de l’affaire.</div>')
+      +'</div><div class="mf"><button type="button" class="mdv-b" data-a="close">Annuler</button><button type="button" class="mdv-b pri" data-a="mailok">Préparer l’email</button></div>';
+  }
+  mo.innerHTML=h+'</div>';mo.classList.add('on');mo.scrollTop=keep;
+  if(md.focus){var f=document.getElementById(md.focus);md.focus=null;if(f)try{f.focus();}catch(e){}}
+}
+function _mdvToChecked(n,p){
+  var e=_mdvLow(p.email);if(n.toMan[e]!=null)return n.toMan[e];
+  if(/ELS Projet/.test((p.cats||[]).join('|')))return true;
+  for(var k in n.docs)if(_mdvLow(n.docs[k])===e)return true;
+  if(n.nd.nm&&_mdvLow(n.nd.who)===e)return true;
+  if(n.chx===true&&n.ch.some(function(c){return c.t&&_mdvLow(c.who)===e;}))return true;
+  return false;
+}
+function mdvNew(pre){
+  if(!_modsCanEdit())return;pre=pre||{};
+  var n={t:pre.t||'',d:pre.d||'',files:[],chx:null,docs:{},ch:[{t:'',loc:'',who:_mdvDefWho('CH')}],toMan:{},nd:{nm:'',ph:'ETUDE',v:'',who:_mdvDefWho('ETUDE')}};
+  if(pre.doc){var d=_modsDoc(pre.doc);if(d)n.docs[d.id]=_mdvDefWho(_modsPhOf(d));}
+  MDV.modal={k:'new',n:n,focus:'mdv-nt'};_mdvDrawModal();
+}
+// ═════════ ÉVÉNEMENTS ═════════
+function _mdvClick(e){
+  var mo=document.getElementById('mdv-mo');
+  if(mo&&e.target===mo){_mdvCloseModal();return;}
+  var el=e.target.closest&&e.target.closest('[data-a]');if(!el)return;
+  var a=el.getAttribute('data-a'),v=el.getAttribute('data-v');
+  var n=MDV.modal&&MDV.modal.n;
+  switch(a){
+    case 'tab':MDV.tab=v;MDV.form=null;renderModificationsTab();break;
+    case 'new':mdvNew();break;
+    case 'f':MDV.f=v;renderModificationsTab();break;
+    case 'sel':if(MDV.sel!==v)MDV.form=null;MDV.sel=v;MDV.open=true;renderModificationsTab();if(!_mdvWide())try{document.getElementById('mods-w').scrollTo({top:0});}catch(x){}break;
+    case 'back':MDV.open=false;MDV.form=null;renderModificationsTab();break;
+    case 'cancel':MDV.form=null;renderModificationsTab();break;
+    case 'ddone':case 'dredo':case 'cdone':MDV.form={k:a,id:v};renderModificationsTab();MDV.focus=null;setTimeout(function(){var f=document.getElementById(a==='dredo'?'mdv-fwhy':a==='ddone'?'mdv-fh':'mdv-fh');if(f)try{f.focus();}catch(x){}},30);break;
+    case 'adddoc':case 'addch':MDV.form={k:a};renderModificationsTab();break;
+    case 'ddoneok':_mdvDocDone(v);break;
+    case 'dredook':_mdvRedo(v);break;
+    case 'dval':_mdvVal(v);break;
+    case 'dmail':_mdvMailVal(MDV.sel,[v]);break;
+    case 'dundo':_mdvDocUndo(v);break;
+    case 'drm':var it=_mdvItem(v);if(it)modDeleteReq(it.doc.id,it.m.id);break;
+    case 'cdoneok':_mdvChDone(v);break;
+    case 'cundo':_mdvChUndo(v);break;
+    case 'crm':_mdvChRm(v);break;
+    case 'adddocok':_mdvAddDoc();break;
+    case 'addchok':_mdvAddCh();break;
+    case 'chx':_mdvToggleChx();break;
+    case 'delmod':_mdvDelMod();break;
+    case 'mail':MDV.modal={k:'mail',id:MDV.sel};_mdvDrawModal();break;
+    case 'mailok':_mdvMailInfo();break;
+    case 'close':_mdvCloseModal();break;
+    case 'nchx':if(n){n.chx=v==='1';_mdvDrawModal();}break;
+    case 'nchadd':if(n){n.ch.push({t:'',loc:'',who:_mdvDefWho('CH')});_mdvDrawModal();}break;
+    case 'nchrm':if(n){n.ch.splice(+v,1);if(!n.ch.length)n.ch.push({t:'',loc:'',who:_mdvDefWho('CH')});_mdvDrawModal();}break;
+    case 'nfrm':if(n){n.files.splice(+v,1);_mdvDrawModal();}break;
+    case 'newok':_mdvCreate();break;
+    case 'goto':MDV.tab='mods';MDV.sel=v;MDV.open=true;MDV.form=null;if(!_mdvFiltered(_mdvGroups()).some(function(g){return g.id===v;}))MDV.f='all';renderModificationsTab();break;
+    case 'regopen':MDV.regOpen[v]=!MDV.regOpen[v];renderModificationsTab();break;
+    case 'regadd':modShowSetupForm(v);break;
+    case 'newdoc':mdvNew({doc:v});break;
+    case 'regform':var f=el.getAttribute('data-f');if(f==='ver')modShowAddVersionForm(v);else if(f==='ren')modRenameDoc(v);else modMoveDoc(v);
+      try{document.getElementById('mods-w').scrollTo({top:0,behavior:'smooth'});}catch(x){}break;
+  }
+}
+function _mdvInput(e){
+  var el=e.target,c=el.getAttribute&&el.getAttribute('data-c');if(!c)return;
+  var n=MDV.modal&&MDV.modal.n;
+  if(c==='q'){MDV.q=el.value;MDV.focus='mdv-q';renderModificationsTab();}
+  else if(c==='nt'&&n)n.t=el.value;
+  else if(c==='nd'&&n)n.d=el.value;
+  else if(c==='nch'&&n&&el.tagName!=='SELECT'){var r=n.ch[+el.getAttribute('data-i')];if(r)r[el.getAttribute('data-f')]=el.value;}
+  else if(c==='nnd'&&n&&el.tagName!=='SELECT')n.nd[el.getAttribute('data-f')]=el.value;
+  else if(c==='fv'){var d=_modsDoc(el.getAttribute('data-v')),hv=document.getElementById('mdv-fvh');if(d&&hv)hv.innerHTML=_mdvVerHint(d,el.value);}
+}
+function _mdvChange(e){
+  var el=e.target,c=el.getAttribute&&el.getAttribute('data-c');if(!c)return;
+  var n=MDV.modal&&MDV.modal.n;
+  if(c==='ndoc'&&n){var id=el.getAttribute('data-v'),d=_modsDoc(id);if(el.checked)n.docs[id]=_mdvDefWho(d?_modsPhOf(d):'ETUDE');else delete n.docs[id];_mdvDrawModal();}
+  else if(c==='nwho'&&n){n.docs[el.getAttribute('data-v')]=el.value;_mdvDrawModal();}
+  else if(c==='nto'&&n){n.toMan[_mdvLow(el.getAttribute('data-v'))]=el.checked;}
+  else if(c==='nf'&&n){[].slice.call(el.files||[]).forEach(function(f){n.files.push(f);});_mdvDrawModal();}
+  else if(c==='nch'&&n&&el.tagName==='SELECT'){var r=n.ch[+el.getAttribute('data-i')];if(r)r.who=el.value;_mdvDrawModal();}
+  else if(c==='nnd'&&n){n.nd[el.getAttribute('data-f')]=el.value;if(el.getAttribute('data-f')==='ph'&&!n.ndWhoMan)n.nd.who=_mdvDefWho(el.value);if(el.getAttribute('data-f')==='who')n.ndWhoMan=1;if(el.tagName==='SELECT')_mdvDrawModal();}
+  else if(c==='fd'){var nw=document.getElementById('mdv-fnew'),ws=document.getElementById('mdv-fw');if(nw)nw.style.display=el.value==='__new'?'':'none';
+    if(ws&&el.value!=='__new'){var dd=_modsDoc(el.value);if(dd)ws.value=_mdvDefWho(_modsPhOf(dd));}}
+}
+function _mdvItem(mid){var r=null;_modsGetDocs().some(function(d){var m=(d.mods||[]).find(function(x){return x&&x.id===mid;});if(m){r={doc:d,m:m};return true;}return false;});return r;}
+function _mdvChOf(cid){return _mdvCh().find(function(c){return c&&c.id===cid;})||null;}
+// ═════════ ACTIONS ═════════
+async function _mdvCreate(){
+  var md=MDV.modal;if(!md||md.k!=='new'||!_modsCanEdit())return;var n=md.n;
+  var err=function(t){var e=document.getElementById('mdv-nerr');if(e)e.textContent=t;else alert(t);};
+  var t=String(n.t||'').trim(),det=String(n.d||'').trim(),ids=Object.keys(n.docs).filter(function(id){return _modsDoc(id);});
+  var nd=n.nd,ndNm=String(nd.nm||'').trim(),ndV=String(nd.v||'').trim();
+  if(!t){err('Indiquez un titre.');return;}
+  if(n.chx==null){err('Dites si ça concerne le chantier (Oui / Non).');return;}
+  if(ndNm){var ex=_modsDocByName(ndNm,nd.ph);if(ex){if(ids.indexOf(ex.id)<0){ids.push(ex.id);n.docs[ex.id]=nd.who;}ndNm='';}else if(!ndV){err('Indiquez la version actuelle du nouveau document « '+ndNm+' » (ex. : A).');return;}}
+  var chl=n.chx?n.ch.filter(function(c){return String(c.t||'').trim();}):[];
+  if(!ids.length&&!ndNm&&!chl.length){err(n.chx?'Cochez au moins un document ou écrivez au moins un travail chantier.':'Cochez au moins un document (ou ajoutez un nouveau document).');return;}
+  var me=_modsMe(),to=_mdvPeople().filter(function(p){return _mdvLow(p.email)!==me&&_mdvToChecked(n,p);}).map(function(p){return {email:p.email,nom:p.nom};});
+  var aff=STORE.current,grp=_modsUid('g_'),files=n.files.slice(),up=[],newId=ndNm?_modsUid('doc_'):null;
+  if(files.length){
+    _mdvBusyBtns(true);err('Envoi des fichiers…');
+    for(var i=0;i<files.length;i++)up.push(await _modsUploadP(files[i],ids[0]||newId||'modif',grp+'_'+i));
+    _mdvBusyBtns(false);err('');
+    var bad=up.filter(function(u){return !u.path;});
+    if(bad.length&&!confirm(bad.length+' fichier(s) n’ont pas pu être enregistrés sur le serveur ('+bad[0].err+').\n\nCréer quand même la modification (sans ces fichiers sur le site) ?'))return;
+  }
+  if(STORE.current!==aff){alert('L’affaire a changé pendant l’enregistrement : rien n’a été créé.');return;}
+  var fl=up.filter(function(u){return u.path;}).map(function(u){return {path:u.path,name:u.name};});
+  var p=currP(),tm=Date.now(),myN=_modsMyName(),ref=_mdvNextRef();
+  if(newId){_modsGetDocs().push({id:newId,nom:ndNm,phase:nd.ph||'ETUDE',_createdAt:tm,versions:[_modsInitVer(ndV)],mods:[]});n.docs[newId]=nd.who;ids.push(newId);}
+  ids.forEach(function(id,k){
+    var d=_modsDoc(id);if(!d)return;d.mods=d.mods||[];var w=_mdvWhoObj(n.docs[id]);
+    d.mods.push({id:_modsUid('m_'),grp:grp,detail:det||t,files:fl.slice(),to:w?[w]:[],who:w,byEmail:me,byName:myN,date:_modsNowFr(),_createdAt:tm+k,status:'afaire',st:'todo'});
+  });
+  chl.forEach(function(c,k){_mdvCh(p).push({id:_modsUid('c_'),grp:grp,t:String(c.t).trim(),loc:String(c.loc||'').trim(),who:_mdvWhoObj(c.who),st:'todo',at:tm+k,by:myN,byEmail:me});});
+  p.modReqs=p.modReqs||[];
+  var rec={id:grp,ref:ref,t:t,detail:det,chx:!!n.chx,files:fl,byEmail:me,byName:myN,date:_modsNowFr(),at:tm,v:3};
+  p.modReqs.push(rec);
+  _m2AddHist(grp,'a créé la modification');
+  saveNow();_mdvCloseModal();MDV.tab='mods';MDV.sel=grp;MDV.open=true;MDV.form=null;
+  if(!_mdvFiltered(_mdvGroups()).some(function(g){return g.id===grp;}))MDV.f='run';
+  renderModificationsTab();
+  if(to.length)await _mdvMailNew(grp,to,files);
+  else _modsToast('✓ <b>'+esc2(ref)+'</b> créée.',4000);
+}
+async function _mdvDocDone(mid){
+  var it=_mdvItem(mid);if(!it||!_modsCanEdit())return;
+  var d=it.doc,m=it.m,l=_modsLatest(d),nv=String((document.getElementById('mdv-fv')||{}).value||'').trim(),h=_mdvReadH();
+  var fi=document.getElementById('mdv-ff'),files=fi?[].slice.call(fi.files||[]):[],mb=document.getElementById('mdv-fmail'),mail=!!(mb&&mb.checked);
+  if(!nv){_mdvErr(null,'Indiquez la version du document (la même que l’actuelle si elle ne change pas).');return;}
+  if(h===null){_mdvErr(null,'Indiquez le temps passé (en heures).');var fh=document.getElementById('mdv-fh');if(fh)fh.focus();return;}
+  var same=!!(l&&_m2VerNorm(nv)===_m2VerNorm(l.version));
+  if(!same&&(d.versions||[]).some(function(v){return _m2VerNorm(v.version)===_m2VerNorm(nv);})&&!confirm('La version « '+nv+' » existe déjà (ancienne version de ce document). Continuer quand même ?'))return;
+  var aff=STORE.current,up=[],key=m.id+'_d'+Date.now().toString(36);
+  if(files.length){_mdvBusyBtns(true);_mdvErr(null,'Envoi '+(files.length>1?'des fichiers':'du fichier')+'…');for(var i=0;i<files.length;i++)up.push(await _modsUploadP(files[i],d.id,key+'_'+i));_mdvBusyBtns(false);_mdvErr(null,'');}
+  var ok=up.filter(function(u){return u.path;});
+  if(files.length&&!ok.length&&!confirm('Le fichier n’a pas pu être enregistré sur le serveur ('+(up[0]&&up[0].err||'erreur')+').\n\nMarquer quand même comme fait, sans fichier ?'))return;
+  if(STORE.current!==aff){alert('L’affaire a changé pendant l’envoi : rien n’a été enregistré.');return;}
+  it=_mdvItem(mid);if(!it){alert('Cette ligne a été supprimée entre-temps.');return;}m=it.m;
+  var oldDep=(m.dep&&m.dep.files||[]).map(function(f){return f.path;}).filter(Boolean);
+  if(oldDep.length&&typeof supa!=='undefined'&&supa){try{supa.storage.from(BUCKET).remove(oldDep);}catch(x){}}
+  m.st='done';m.dep={nv:same?l.version:nv,same:same,files:ok.map(function(u){return {path:u.path,name:u.name};}),byEmail:_modsMe(),byName:_modsMyName(),at:Date.now(),c:''};
+  delete m.reason;
+  if(h>0)_autHrsAdd({grp:_modsGrp(m),h:h,src:'modif',svc:_m2SvcOfEmail(_modsMe()),c:'Document '+d.nom,d:_m2Iso(),modId:m.id});
+  _m2AddHist(_modsGrp(m),'a fait '+d.nom+' '+_modsVerLbl(m.dep.nv)+(same?' (même indice)':'')+' — à valider',{x:_modsFmtH(h)});
+  MDV.form=null;saveNow();renderModificationsTab();
+  if(mail)await _mdvMailVal(_modsGrp(m),[m.id],files.length&&ok.length===files.length?files:null);
+  else _modsToast('✓ '+esc2(d.nom)+' fait : il part en validation (ELS Projet).',5000);
+}
+function _mdvDocUndo(mid){
+  var it=_mdvItem(mid);if(!it)return;var m=it.m,me=_modsMe();
+  if(!m.dep||_mdvLow(m.dep.byEmail)!==me)return;
+  if(!confirm('Annuler « Fait » sur '+it.doc.nom+' ?\n\nLa ligne repasse « à faire » et votre dernier temps passé est retiré.'))return;
+  var fs=(m.dep.files||[]).map(function(f){return f.path;}).filter(Boolean);
+  if(fs.length&&typeof supa!=='undefined'&&supa){try{supa.storage.from(BUCKET).remove(fs);}catch(x){}}
+  delete m.dep;m.st='todo';
+  _mdvDropLastH('modId',m.id);
+  _m2AddHist(_modsGrp(m),'a annulé « fait » sur '+it.doc.nom);
+  saveNow();renderModificationsTab();
+}
+function _mdvDropLastH(key,val){
+  var p=currP(),me=_modsMe(),L=(p.autHours||[]).filter(function(x){return x&&x[key]===val&&_mdvLow(x.email)===me;}).sort(function(a,b){return (b.at||0)-(a.at||0);});
+  if(L[0])p.autHours=p.autHours.filter(function(x){return x!==L[0];});
+}
+// Valider (même règle que la v2 : nouvelle version créée, ou fichier remplacé en « même indice »)
+function _mdvVal(mid){
+  var it=_mdvItem(mid);if(!it)return;
+  var d=it.doc,m=it.m,dep=m.dep,g=_modsGrp(m);
+  if(!_m2CanValDoc(d)){alert('Ce document est à valider par ELS Projet'+(_modsPhOf(d)==='AUTOMATISME'?' ou l’Automatisme':'')+'.');return;}
+  if(!dep){alert('Ce document n’a pas encore été marqué fait.');return;}
+  var G=_mdvFind(g),dfs=dep.files||[],aff=STORE.current,l=_modsLatest(d),f0=dfs[0]||null,rest=dfs.slice(1);
+  if(dep.same&&l){
+    if(f0){
+      var old=_modsVerFiles(l).map(function(f){return f.path;}).filter(function(p){return p&&!dfs.some(function(x){return x.path===p;});});
+      l.attachmentPath=f0.path;l.attachmentName=f0.name;if(rest.length)l.extraFiles=rest.map(function(x){return {path:x.path,name:x.name};});else delete l.extraFiles;
+      if(old.length&&typeof supa!=='undefined'&&supa){try{supa.storage.from(BUCKET).remove(old);}catch(e){}}
+    }
+    l.note=(l.note?l.note+'\n':'')+'Mis à jour (même indice) : '+(G?G.ref+' '+G.t:'');
+    m.verId=l.id;m.noNewVer=true;
+  }else{
+    var v={id:_modsUid('v_'),version:dep.nv,date:_modsNowFr(),note:G?(G.ref+' — '+(G.detail||G.t)):'',dest:[],byEmail:dep.byEmail,byName:dep.byName,
+      attachmentPath:f0?f0.path:null,attachmentName:f0?f0.name:null,modId:m.id,reqBy:G?G.by:'',reqDate:'',_createdAt:Date.now()};
+    if(rest.length)v.extraFiles=rest.map(function(x){return {path:x.path,name:x.name};});
+    d.versions=d.versions||[];d.versions.push(v);m.verId=v.id;delete m.noNewVer;
+  }
+  m.status='fait';m.st='valid';m.doneAt=dep.at||Date.now();m.doneBy=dep.byName;m.valBy=_modsMe();m.valByName=_modsMyName();m.valAt=Date.now();
+  _m2AddHist(g,'a validé '+d.nom+' '+_modsVerLbl(dep.nv));
+  var closed=_modsGroupCheck(g),fin=_mdvFinishMsg(g);
+  saveNow();renderModificationsTab();
+  if(!dep.same)_modsDropOldFiles(aff,[d.id],true);
+  _modsToast('✓ <b>'+esc2(d.nom)+' '+esc2(_modsVerLbl(dep.nv))+'</b> validé — c’est la version à jour du registre.'+(fin?'<br>'+fin:'')+_modsClosedMsg(closed),7000);
+}
+function _mdvFinishMsg(g){
+  var G=_mdvFind(g);if(!G||_mdvSt(G)!=='done')return '';
+  _m2AddHist(g,'modification terminée');
+  return '🎉 <b>'+esc2(G.ref)+'</b> terminée — '+_modsFmtH(_mdvTot(G))+'.';
+}
+function _mdvRedo(mid){
+  var it=_mdvItem(mid),c=String((document.getElementById('mdv-fwhy')||{}).value||'').trim();if(!it)return;
+  if(!_m2CanValDoc(it.doc))return;
+  if(!c){_mdvErr(null,'Expliquez pourquoi c’est à reprendre.');return;}
+  it.m.st='redo';it.m.reason=c;it.m.redoBy=_modsMyName();it.m.redoAt=Date.now();
+  _m2AddHist(_modsGrp(it.m),'a renvoyé '+it.doc.nom+' « à reprendre »',{r:c});
+  MDV.form=null;saveNow();renderModificationsTab();
+  _mdvMailRedo(mid);
+}
+async function _mdvChDone(cid){
+  var c=_mdvChOf(cid);if(!c||!_modsCanEdit())return;
+  var h=_mdvReadH(),fi=document.getElementById('mdv-fph'),files=fi?[].slice.call(fi.files||[]):[],cm=String((document.getElementById('mdv-fc')||{}).value||'').trim();
+  if(h===null){_mdvErr(null,'Indiquez le temps passé (en heures).');var fh=document.getElementById('mdv-fh');if(fh)fh.focus();return;}
+  var aff=STORE.current,up=[],key=cid+'_'+Date.now().toString(36);
+  if(files.length){_mdvBusyBtns(true);_mdvErr(null,'Envoi des photos…');for(var i=0;i<files.length;i++)up.push(await _modsUploadP(files[i],'chantier_'+c.grp,key+'_'+i));_mdvBusyBtns(false);_mdvErr(null,'');}
+  var ok=up.filter(function(u){return u.path;});
+  if(files.length&&ok.length<files.length&&!confirm((files.length-ok.length)+' photo(s) n’ont pas pu être enregistrées sur le serveur.\n\nMarquer quand même comme fait ?'))return;
+  if(STORE.current!==aff){alert('L’affaire a changé pendant l’envoi : rien n’a été enregistré.');return;}
+  c=_mdvChOf(cid);if(!c){alert('Cette ligne a été supprimée entre-temps.');return;}
+  c.st='ok';c.dBy=_modsMyName();c.dByEmail=_modsMe();c.dAt=Date.now();c.c=cm;c.photos=ok.map(function(u){return {path:u.path,name:u.name};});c._modAt=Date.now();
+  if(h>0)_autHrsAdd({grp:c.grp,h:h,src:'modif',svc:'chantier',c:'Chantier : '+c.t,d:_m2Iso(),chId:c.id});
+  _m2AddHist(c.grp,'a fait « '+c.t+' »',{x:_modsFmtH(h)});
+  var fin=_mdvFinishMsg(c.grp);
+  MDV.form=null;saveNow();renderModificationsTab();
+  _modsToast('✓ « '+esc2(c.t)+' » fait.'+(fin?'<br>'+fin:''),5000);
+}
+function _mdvChUndo(cid){
+  var c=_mdvChOf(cid);if(!c||_mdvLow(c.dByEmail)!==_modsMe())return;
+  if(!confirm('Remettre « '+c.t+' » à faire ?\n\nVotre temps passé sur cette ligne est retiré.'))return;
+  var fs=(c.photos||[]).map(function(f){return f.path;}).filter(Boolean);
+  if(fs.length&&typeof supa!=='undefined'&&supa){try{supa.storage.from(BUCKET).remove(fs);}catch(x){}}
+  c.st='todo';delete c.dBy;delete c.dByEmail;delete c.dAt;delete c.c;delete c.photos;c._modAt=Date.now();
+  _mdvDropLastH('chId',c.id);
+  saveNow();renderModificationsTab();
+}
+function _mdvChRm(cid){
+  var c=_mdvChOf(cid);if(!c||c.st==='ok')return;
+  if(!confirm('Retirer « '+c.t+' » de la modification ?'))return;
+  var p=currP();p.modCh=_mdvCh(p).filter(function(x){return x!==c;});
+  saveNow();renderModificationsTab();
+}
+function _mdvAddDoc(){
+  var G=_mdvFind(MDV.sel);if(!G||!_modsCanEdit())return;
+  var sel=(document.getElementById('mdv-fd')||{}).value,who=_mdvWhoObj((document.getElementById('mdv-fw')||{}).value),d;
+  if(sel==='__new'||!sel){
+    var nm=String((document.getElementById('mdv-fnn')||{}).value||'').trim(),ph=(document.getElementById('mdv-fnp')||{}).value||'ETUDE',v=String((document.getElementById('mdv-fnv')||{}).value||'').trim();
+    if(!nm){_mdvErr(null,'Indiquez le nom du nouveau document.');return;}
+    d=_modsDocByName(nm,ph);
+    if(!d){if(!v){_mdvErr(null,'Indiquez la version actuelle du nouveau document (ex. : A).');return;}d={id:_modsUid('doc_'),nom:nm,phase:ph,_createdAt:Date.now(),versions:[_modsInitVer(v)],mods:[]};_modsGetDocs().push(d);}
+  }else d=_modsDoc(sel);
+  if(!d)return;
+  if(G.docs.some(function(x){return x.doc===d;})){_mdvErr(null,'Ce document est déjà dans la modification.');return;}
+  d.mods=d.mods||[];
+  d.mods.push({id:_modsUid('m_'),grp:G.id,detail:G.detail||G.t,files:(G.files||[]).slice(),to:who?[who]:[],who:who,byEmail:_modsMe(),byName:_modsMyName(),date:_modsNowFr(),_createdAt:Date.now(),status:'afaire',st:'todo'});
+  _mdvEnsureRec(G);
+  _m2AddHist(G.id,'a ajouté le document '+d.nom);
+  MDV.form=null;saveNow();renderModificationsTab();
+}
+function _mdvAddCh(){
+  var G=_mdvFind(MDV.sel);if(!G||!_modsCanEdit())return;
+  var t=String((document.getElementById('mdv-ft')||{}).value||'').trim(),loc=String((document.getElementById('mdv-fl')||{}).value||'').trim(),who=_mdvWhoObj((document.getElementById('mdv-fw')||{}).value);
+  if(!t){_mdvErr(null,'Indiquez le travail à faire.');return;}
+  var p=currP();_mdvEnsureRec(G).chx=true;
+  _mdvCh(p).push({id:_modsUid('c_'),grp:G.id,t:t,loc:loc,who:who,st:'todo',at:Date.now(),by:_modsMyName(),byEmail:_modsMe()});
+  _m2AddHist(G.id,'a ajouté le travail chantier « '+t+' »');
+  MDV.form=null;saveNow();renderModificationsTab();
+}
+function _mdvToggleChx(){
+  var G=_mdvFind(MDV.sel);if(!G||!_modsCanEdit())return;
+  if(G.ch.some(function(c){return c.st==='ok';})){alert('Un travail chantier est déjà fait : impossible de changer.');return;}
+  var r=_mdvEnsureRec(G),p=currP();
+  if(G.chx){
+    if(G.ch.length&&!confirm('La modification ne concernera plus le chantier : les '+G.ch.length+' travail(aux) chantier prévu(s) seront retirés. Continuer ?'))return;
+    p.modCh=_mdvCh(p).filter(function(c){return c.grp!==G.id;});r.chx=false;
+  }else{r.chx=true;MDV.form={k:'addch'};}
+  r._modAt=Date.now();
+  _m2AddHist(G.id,r.chx?'concerne maintenant le chantier':'ne concerne plus le chantier');
+  saveNow();renderModificationsTab();
+}
+function _mdvDelMod(){
+  var G=_mdvFind(MDV.sel);if(!G||!_modsCanEdit())return;
+  if(_mdvDoneN(G)||_mdvValN(G)){alert('Une partie est déjà faite : retirez seulement les lignes qui restent (✕).');return;}
+  if(!confirm('Supprimer la modification '+G.ref+' « '+G.t+' » ?'))return;
+  var p=currP(),re=[];
+  G.docs.forEach(function(x){(x.m.reopened||[]).forEach(function(id){re.push(id);});x.doc.mods=(x.doc.mods||[]).filter(function(m){return m!==x.m;});});
+  p.modCh=_mdvCh(p).filter(function(c){return c.grp!==G.id;});
+  p.modReqs=(p.modReqs||[]).filter(function(r){return !r||r.id!==G.id;});
+  var closed=_modsGroupCheck(G.id,re);
+  MDV.sel=null;MDV.open=false;MDV.form=null;saveNow();renderModificationsTab();
+  _modsToast('Modification '+esc2(G.ref)+' supprimée.'+_modsClosedMsg(closed),5000);
+}
+// ═════════ EMAILS (brouillons .eml, comme avant) ═════════
+function _mdvLink(G){return location.origin+location.pathname+'?go=modifs&aff='+encodeURIComponent(STORE.current)+'&mod='+encodeURIComponent(G.id);}
+function _mdvLinkLine(G,txt){var L=_mdvLink(G);return {t:txt+' : '+L,h:esc2(txt)+' : <a href="'+escHtml(L)+'" style="color:#173F42;font-weight:bold">ouvrir la modification</a>'};}
+function _mdvDocTxt(x){var l=_modsLatest(x.doc),w=_mdvWhoOf(x.m);return '• '+x.doc.nom+' (version actuelle : '+(l?_modsVerLbl(l.version):'—')+')'+(w?' — '+w.nom:'');}
+function _mdvChTxt(c){return '• '+c.t+(c.loc?' — '+c.loc:'')+(c.who?' — '+(c.who.nom||c.who.email):'');}
+async function _mdvMailNew(g,to,localFiles){
+  var G=_mdvFind(g);if(!G)return;
+  _modsToast('⏳ Préparation de l’email…');
+  var A=_modsAffTxt(),att=await _modsGetAttachments(localFiles&&localFiles.length?localFiles:null,G.files||[]);
+  var rows=[['Affaire',A.txt],['Modification',G.ref+' — '+G.t,1]];
+  if(G.detail)rows.push(['Détail',G.detail]);
+  rows.push(['Concerne le chantier',G.chx?'Oui':'Non (documents seulement)']);
+  if(G.docs.length)rows.push(['Documents à mettre à jour',G.docs.map(_mdvDocTxt).join('\n')]);
+  if(G.chx&&G.ch.length)rows.push(['Travaux chantier',G.ch.map(_mdvChTxt).join('\n')]);
+  var lines=[];if(att.files.length)lines.push(att.files.length>1?'Les pièces jointes sont jointes à ce message.':'La pièce jointe est jointe à ce message.');
+  att.msgs.forEach(function(x){lines.push(x);});
+  lines.push(_mdvLinkLine(G,'Une fois fait, sur Pétrosphère : « ✓ Fait » sur votre ligne, avec le temps passé'));
+  var r=await _modsMakeEml({to:to,subject:'['+A.num+'] Modification à faire : '+G.ref+' — '+G.t,intro:'Une modification est à faire sur l’affaire '+A.txt+'.',rows:rows,lines:lines,files:att.files,fn:A.num+' - '+G.ref+' a faire - '+G.t});
+  var rec=_mdvEnsureRec(G);rec.mailAt=Date.now();rec.mailTo=to.map(function(w){return {email:w.email,nom:w.nom};});rec._modAt=Date.now();
+  _m2AddHist(g,'a préparé l’email « à faire »',{x:to.map(function(w){return w.nom||w.email;}).join(', ')});
+  saveNow();if(!_modsBusy())renderModificationsTab();
+  _modsDoneToast(r,to.length,att.msgs,'👉 Pour joindre le mail du client : dans Outlook, glissez-le dans ce brouillon.');
+}
+async function _mdvMailVal(g,only,localFiles){
+  var G=_mdvFind(g);if(!G)return;
+  var it=G.docs.filter(function(x){return _mdvDSt(x.m)==='aval'&&(!only||only.indexOf(x.m.id)>=0);});
+  if(!it.length)return;
+  var to=_mdvValTo(it.map(function(x){return x.doc;}));
+  if(!to.length){alert('Aucune personne « ELS Projet » avec un email dans les infos de l’affaire (ℹ️ Infos de l’affaire) : l’email de validation n’a pas été préparé.');return;}
+  _modsToast('⏳ Préparation de l’email…');
+  var A=_modsAffTxt(),files=[];it.forEach(function(x){(x.m.dep.files||[]).forEach(function(f){files.push(f);});});
+  var att=await _modsGetAttachments(localFiles&&localFiles.length&&it.length===1?localFiles:null,files);
+  var lines=[att.files.length?(att.files.length>1?'Les documents sont joints à ce message.':'Le document est joint à ce message.'):''].filter(Boolean);att.msgs.forEach(function(x){lines.push(x);});
+  lines.push(_mdvLinkLine(G,'Merci de valider (ou de renvoyer « à reprendre ») sur Pétrosphère'));
+  var docs=it.map(function(x){var l=_modsLatest(x.doc),dp=x.m.dep;return '• '+x.doc.nom+' : '+(dp.same?'même version '+_modsVerLbl(dp.nv):(l?_modsVerLbl(l.version)+' → ':'')+_modsVerLbl(dp.nv))+((dp.files||[]).length?'':' (sans fichier)');}).join('\n');
+  var r=await _modsMakeEml({to:to,subject:'['+A.num+'] '+G.ref+' faite — à valider : '+G.t,intro:'La modification « '+G.ref+' — '+G.t+' » est faite sur l’affaire '+A.txt+'.',
+    rows:[['Affaire',A.txt],['Modification',G.ref+' — '+G.t,1],['Documents à valider',docs,1],['Fait par',_modsMyName()]],lines:lines,files:att.files,fn:A.num+' - '+G.ref+' a valider - '+G.t});
+  var now=Date.now();it.forEach(function(x){x.m.dep.mailAt=now;x.m.dep.mailBy=_modsMyName();});
+  _m2AddHist(g,'a préparé l’email « à valider »',{x:to.map(function(w){return w.nom||w.email;}).join(', ')});
+  saveNow();if(!_modsBusy())renderModificationsTab();
+  _modsDoneToast(r,to.length,att.msgs);
+}
+async function _mdvMailRedo(mid){
+  var it=_mdvItem(mid);if(!it)return;var m=it.m,G=_mdvFind(_modsGrp(m));if(!G)return;
+  var dep=m.dep||{},to=dep.byEmail?[{email:dep.byEmail,nom:dep.byName||dep.byEmail}]:(_mdvWhoOf(m)?[_mdvWhoOf(m)]:[]);
+  if(!to.length){alert('Je ne sais pas à qui envoyer : personne n’a fait ce document.');return;}
+  var A=_modsAffTxt();
+  var r=await _modsMakeEml({to:to,subject:'['+A.num+'] À reprendre : '+it.doc.nom+' — '+G.ref+' '+G.t,intro:'Le document « '+it.doc.nom+' » de la modification « '+G.ref+' — '+G.t+' » est à reprendre.',
+    rows:[['Affaire',A.txt],['Modification',G.ref+' — '+G.t,1],['Document',it.doc.nom+(dep.nv?' ('+_modsVerLbl(dep.nv)+')':''),1],['À reprendre parce que',m.reason||'']],
+    lines:[_mdvLinkLine(G,'Une fois repris, sur Pétrosphère : « ✓ Fait » sur la ligne, avec le temps passé')],files:[],fn:A.num+' - A reprendre - '+it.doc.nom});
+  _modsDoneToast(r,to.length,[]);
+}
+async function _mdvMailInfo(){
+  var md=MDV.modal,G=md&&_mdvFind(md.id);if(!G){_mdvCloseModal();return;}
+  var to=[].slice.call(document.querySelectorAll('#mdv-mo .mdv-mailu:checked')).map(function(c){return {email:c.value,nom:c.getAttribute('data-nom')||c.value};});
+  if(!to.length){alert('Cochez au moins une personne.');return;}
+  _mdvCloseModal();_modsToast('⏳ Préparation de l’email…');
+  var A=_modsAffTxt(),todo=[],done=[];
+  G.docs.forEach(function(x){var s=_mdvDSt(x.m),w=_mdvWhoOf(x.m);if(s==='ok')done.push('• '+x.doc.nom+' ✓');else if(s==='aval')done.push('• '+x.doc.nom+' (fait, à valider)');else todo.push('• '+x.doc.nom+(w?' — '+w.nom:''));});
+  G.ch.forEach(function(c){if(c.st==='ok')done.push('• '+c.t+' ✓');else todo.push(_mdvChTxt(c));});
+  var rows=[['Affaire',A.txt],['Modification',G.ref+' — '+G.t,1]];if(G.detail)rows.push(['Détail',G.detail]);
+  rows.push(['Reste à faire',todo.length?todo.join('\n'):'Rien'],['Déjà fait',done.length?done.join('\n'):'Rien pour l’instant']);
+  var att=await _modsGetAttachments(null,G.files||[]);var lines=[];att.msgs.forEach(function(x){lines.push(x);});
+  lines.push(_mdvLinkLine(G,'Sur Pétrosphère'));
+  var r=await _modsMakeEml({to:to,subject:'['+A.num+'] '+G.ref+' — '+G.t,intro:'Point sur la modification « '+G.ref+' — '+G.t+' » de l’affaire '+A.txt+'.',rows:rows,lines:lines,files:att.files,fn:A.num+' - '+G.ref+' - '+G.t});
+  _m2AddHist(G.id,'a préparé un email',{x:to.map(function(w){return w.nom;}).join(', ')});saveNow();
+  _modsDoneToast(r,to.length,att.msgs);
+}
+// ═════════ ENCADRÉS : Avancement (modifications en cours) et Bilan (heures, à titre d'info) ═════════
+function mdvGo(g){
+  try{switchTab('modifications');if(window.PetroNav)PetroNav.render();}catch(e){}
+  MDV.tab='mods';MDV.sel=g;MDV.open=true;MDV.form=null;
+  if(!_mdvFiltered(_mdvGroups()).some(function(x){return x.id===g;}))MDV.f='all';
+  renderModificationsTab();
+  setTimeout(function(){var d=document.getElementById('mdv-det');if(d){d.scrollIntoView({behavior:'smooth',block:'start'});d.classList.add('flash');setTimeout(function(){d.classList.remove('flash');},2400);}},80);
+}
+function _m2AvBoxHtml(){
+  try{if(!(CURRENT_ROLE==='admin'||hasView('modifications')))return '';}catch(e){return '';}
+  var G=_mdvGroups().filter(function(g){return _mdvSt(g)!=='done';});if(!G.length)return '';
+  return '<div class="m2-avmods"><div class="m2-row"><b style="color:#C2410C;font-size:14px">🔧 Modifications en cours</b><span class="m2-note">('+G.length+') — cliquez pour ouvrir</span></div>'
+    +G.map(function(g){var s=_mdvSt(g),todo=[];g.docs.forEach(function(x){var w=_mdvWhoOf(x.m);if(_mdvDSt(x.m)==='todo'&&w)todo.push(_mdvFirst(w.nom));});g.ch.forEach(function(c){if(c.st!=='ok'&&c.who)todo.push(_mdvFirst(c.who.nom||c.who.email));});
+      todo=todo.filter(function(v,i){return todo.indexOf(v)===i;});
+      return '<div class="m2-avm" onclick="mdvGo(\''+_modsJs(g.id)+'\')"><span class="m2-note" style="font-weight:800">'+esc2(g.ref)+'</span><b style="flex:1;min-width:180px">'+esc2(g.t)+'</b><span class="m2-st '+(s==='run'?'prog':'new')+'">'+MDV_STL[s]+' '+_mdvDoneN(g)+'/'+_mdvLines(g)+'</span>'+(g.chx?'<span class="m2-note">🔧 chantier</span>':'')+(todo.length?'<span class="m2-note">à faire : '+esc2(todo.join(', '))+'</span>':'')+(_mdvValN(g)?'<span class="m2-st check">'+_mdvValN(g)+' à valider</span>':'')+'</div>';}).join('')+'</div>';
+}
+function _m2BilanBoxHtml(){
+  try{if(!(CURRENT_ROLE==='admin'||hasView('modifications')))return '';}catch(e){return '';}
+  var G=_mdvGroups();if(!G.length)return '';
+  var by={},tot=0;G.forEach(function(g){var o=_mdvHrsBy(g);for(var k in o){by[k]=(by[k]||0)+o[k];tot+=o[k];}});
+  var nOpen=G.filter(function(g){return _mdvSt(g)!=='done';}).length,nOk=G.length-nOpen;
+  var top=G.slice().sort(function(a,b){return _mdvTot(b)-_mdvTot(a);}).filter(function(g){return _mdvTot(g)>0;}).slice(0,3);
+  var k=function(v,l,c){return '<div class="m2-bk"><b style="color:'+(c||'var(--tx)')+'">'+v+'</b><span class="m2-note" style="font-weight:700">'+l+'</span></div>';};
+  var ppl=Object.keys(by).sort(function(a,b){return by[b]-by[a];});
+  return '<div class="m2-bil"><div class="m2-row"><div class="m2-h2" style="color:#C2410C">🔧 Heures des modifications</div>'
+    +'<span class="m2-st new" style="background:#fff;border:1px solid #FED7AA;color:#9A3412">à titre d’info — ne compte pas dans le bilan</span>'
+    +'<button type="button" class="m2-btn2 sm" style="margin-left:auto" onclick="_m2GoTab()">Voir le détail →</button></div>'
+    +'<div class="m2-row" style="margin-top:12px">'+k(_modsFmtH(tot),'passées sur les modifications','#C2410C')+k(G.length+' modif'+(G.length>1?'s':''),nOpen+' en cours · '+nOk+' terminée'+(nOk>1?'s':''))+'</div>'
+    +(ppl.length?'<div class="m2-row" style="margin-top:10px">'+ppl.map(function(p){return '<span class="m2-who" style="border:1px solid var(--bd);border-radius:999px;padding:4px 10px;background:#fff"><b>'+esc2(p)+'</b> '+_modsFmtH(by[p])+'</span>';}).join('')+'</div>':'')
+    +(top.length?'<div class="m2-note" style="margin-top:8px">Celles qui ont pris le plus de temps : '+top.map(function(g){return '<button type="button" class="m2-lnk" style="font-size:11.5px" onclick="mdvGo(\''+_modsJs(g.id)+'\')">'+esc2(g.ref)+' '+esc2(g.t)+'</button> ('+_modsFmtH(_mdvTot(g))+')';}).join(' · ')+'</div>':'')
+    +'<div class="m2-note" style="margin-top:6px">Temps noté à chaque « ✓ Fait » dans l’onglet Modifications. Les feuilles d’heure comptent toujours dans le bilan comme avant : cet encadré ne s’y ajoute pas.</div></div>';
+}
 // ── Responsables (réutilise le composant annuaire existant) ──────────
 function modsAddEmail(){
   var ct=document.getElementById('mods-contacts-modif');
@@ -33646,7 +34506,7 @@ window.PetroNav=(function(){
       {k:'modifs',lbl:'Modifications',vis:function(){return secVis('.nb[data-tab="modifications"]')||role()==='admin'||(typeof hasView==='function'&&hasView('modifications'));},
         on:function(){return nbOn()==='modifications';},
         // nouvelles versions de documents pas encore vues par la personne connectée
-        badge:function(){var k=curAff();try{var n=k&&typeof modsUnseen==='function'?modsUnseen(k).length:0;if(k&&k===STORE.current&&typeof _m2Groups==='function')n+=_m2Groups().reduce(function(s,g){return s+_m2MyVal(g);},0);return n;}catch(e){return 0;}},
+        badge:function(){var k=curAff();try{var n=k&&typeof modsUnseen==='function'?modsUnseen(k).length:0;if(k&&k===STORE.current&&typeof _mdvMineCount==='function')n=modsUnseen(k).filter(function(v){return v&&v.version!=null;}).length+_mdvMineCount();return n;}catch(e){return 0;}},
         go:function(){switchTab('modifications');}},
       {k:'commandes',lbl:'Commandes',vis:function(){return !!(window.Commandes&&window.Commandes.canView());},
         on:function(){return nbOn()==='commandes';},
