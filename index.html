@@ -602,6 +602,10 @@
       out[f]=O;});
     return out;
   }
+  // (21/12/2026) Personnel › Retards (STORE.retards = {'AAAA-MM-JJ|nom': retard}) : fusion à trois entrée par entrée (le plus récent si modifié des deux côtés)
+  function _mergeRetards(b,l,r){b=b||{};l=l||{};r=r||{};var O={},ks={};[b,l,r].forEach(function(o){Object.keys(o).forEach(function(k){ks[k]=1;});});
+    Object.keys(ks).forEach(function(k){var lc=!_eqJ(l[k],b[k]),rc=!_eqJ(r[k],b[k]),v;
+      if(lc&&rc&&l[k]&&r[k])v=((l[k]._modAt||0)>=(r[k]._modAt||0))?l[k]:r[k];else v=lc?l[k]:r[k];if(v!==undefined)O[k]=v;});return O;}
   // Planning réunion : une case = liste d'affectations {aff,actId,comment}.
   // Fusion à trois à l'intérieur d'une case : on part de la version du
   // serveur, on y retire ce qui a été retiré ici, on y ajoute ce qui a été
@@ -998,6 +1002,7 @@
     if(Array.isArray(remote.__anc))window._srvAnc=remote.__anc.slice(-40);
     var _localSettings=(STORE&&STORE.settings)?JSON.parse(JSON.stringify(STORE.settings)):{};
     var _localOutil=(STORE&&STORE.outillage)?JSON.parse(JSON.stringify(STORE.outillage)):null; // Équipe › Outillage
+    var _localRetards=(STORE&&STORE.retards)?JSON.parse(JSON.stringify(STORE.retards)):null; // Personnel › Retards
     try{
     // ── Récupérer les tombstones LOCAUX avant tout remplacement ──────────
     // (sinon une suppression tout juste faite localement, pas encore
@@ -1201,6 +1206,8 @@
     STORE.conges=Object.assign({},STORE.conges||{},_localConges);
     // Outillage (01/12/2026) : outil par outil, historique jamais perdu
     if(_localOutil||STORE.outillage)STORE.outillage=_mergeOutil(_base?_base.outillage:null,_localOutil,STORE.outillage);
+    // Retards (21/12/2026) : entrée par entrée
+    if(_localRetards||STORE.retards)STORE.retards=_mergeRetards(_base?_base.retards:null,_localRetards,STORE.retards);
     // Fusion fine de fhMeta (Panier/GD/Lieu/Zone/Trajet/Véhicule des feuilles
     // d'heure) : le remote sert de base, le local prend le dessus jour par
     // jour dès qu'il contient une vraie information — même principe que
@@ -4570,6 +4577,7 @@ window.DroitsAcces = (function () {
     {key:'annuaire',  sec:'pers', label:'Annuaire', hint:'Modifier : ajouter, modifier, archiver des personnes.'},
     {key:'qr_feuille', sec:'pers', label:'QR code feuille d’heure', hint:'Voir : l’onglet. Modifier : afficher le QR code, valider et débloquer les feuilles.'},
     {key:'outillage', sec:'pers', label:'Outillage', hint:'Voir : qui a quel outil. Modifier : ajouter, donner, reprendre, déclarer perdu.'},
+    {key:'retards',   sec:'pers', label:'Retards', hint:'Voir : le bilan des retards par personne. Modifier : noter / effacer un retard, changer l’heure d’embauche.'},
     {key:'rappels',   sec:'pers', label:'Rappels et alertes'},
     {key:'budget_toolbar', sec:'bud', label:'Heures vendues', hint:'Budget de la phase Chantier dans « Bilan — toutes les affaires », planning interne, onglet Heures.'},
     {key:'budget_gantt',   sec:'bud', label:'Budgets dans le GANTT', hint:'Budgets d’heures des phases, sous-ensembles et sous-phases.'},
@@ -5151,6 +5159,7 @@ window.DroitsAcces = (function () {
   <button class="nb" data-tab="commandes" onclick="switchTab('commandes')" style="display:none">📦 Commandes</button>
   <button class="nb" data-tab="docch" onclick="switchTab('docch')" style="display:none">📋 Documents</button>
   <button class="nb" data-tab="outillage" onclick="switchTab('outillage')" style="display:none">🧰 Outillage</button>
+  <button class="nb" data-tab="retards" onclick="switchTab('retards')" style="display:none">⏰ Retards</button>
   <div class="nav-r">
     <span id="sv" class="sv">✓ Sauvegardé</span>
     <button id="btn-undo" onclick="undoAction()" title="Annuler la dernière action (Ctrl+Z)" style="background:var(--bg3);color:var(--tx3);border:1px solid var(--bd);font-size:11px;font-weight:700;border-radius:var(--r);padding:5px 10px;cursor:pointer;font-family:inherit;opacity:.4;pointer-events:none">↩ Annuler</button>
@@ -5234,6 +5243,10 @@ window.DroitsAcces = (function () {
 </div>
 <!-- Affaires › Doc chantier (08/10/2026) : choix Fiche de contrôle pétrochimie / Punch list, rangés par affaire -->
 <!-- Équipe › Outillage (01/12/2026) : qui a quel outil, scan QR, pertes (module Outillage) -->
+<!-- Personnel › Retards (21/12/2026) : heure d'arrivée, minutes de retard, bilan semaine / mois / année (module Retards) -->
+<div id="tab-retards" class="tab" style="flex-direction:column">
+  <div id="rtd-w" style="flex:1;min-height:0;overflow:auto"></div>
+</div>
 <div id="tab-outillage" class="tab" style="flex-direction:column">
   <div id="otl-w" style="flex:1;min-height:0;overflow:auto"></div>
 </div>
@@ -5745,7 +5758,7 @@ function applyRoleRestrictions() {
     hide('#inp-bud,label[for="inp-bud"]',v('budget_toolbar')); // case « H vendues » de l'en-tête de l'affaire
     // tuiles de l'accueil sans aucun écran derrière
     var eqT=document.getElementById('petro-hub-tile-equipe');
-    if(eqT&&!(v('scr_reunion')||v('scr_fiche')||v('scr_equipe')||v('scr_absences')||v('annuaire')||v('qr_feuille')))eqT.style.display='none';
+    if(eqT&&!(v('scr_reunion')||v('scr_fiche')||v('scr_equipe')||v('scr_absences')||v('annuaire')||v('qr_feuille')||v('outillage')||v('retards')))eqT.style.display='none';
     var afT=document.getElementById('petro-hub-tile-planning');
     if(afT&&!(v('planning')||v('scr_avancement')||v('scr_bilan')||v('scr_heures')||v('modifications')||v('commandes')||v('docs_chantier')||v('punch_list')||v('scr_tdb')||v('scr_bilan_all')))afT.style.display='none';
     addUserBadge();
@@ -6457,6 +6470,7 @@ function _leaveCommandesTab(t){
   if(on&&on.dataset&&on.dataset.tab==='commandes'&&t!=='commandes'&&window.Commandes&&window.Commandes.leave)window.Commandes.leave();
   if(on&&on.dataset&&on.dataset.tab==='docch'&&t!=='docch')_leaveDocChTab();
   if(on&&on.dataset&&on.dataset.tab==='outillage'&&t!=='outillage'&&window.Outillage)window.Outillage.leave();
+  if(on&&on.dataset&&on.dataset.tab==='retards'&&t!=='retards'&&window.Retards)window.Retards.leave();
 }
 // ── Affaires › Doc chantier (08/10/2026, demande de l'utilisateur) ──
 // Deux choix : Fiche de contrôle pétrochimie (DocsChantier) et Punch list (PunchList), affichés
@@ -6517,6 +6531,7 @@ function switchTab(t){
   else if(t==='commandes'){renderCommandesTab(true);}
   else if(t==='docch'){renderDocChTab(true);}
   else if(t==='outillage'&&window.Outillage){window.Outillage.render('otl-w',{enter:true});}
+  else if(t==='retards'&&window.Retards){window.Retards.render('rtd-w',{enter:true});}
   // Masquer/afficher les boutons Vue+Zoom selon onglet
   var _gvb=document.getElementById('gantt-view-btns');
   var _gvs=document.getElementById('gantt-view-sep');
@@ -15606,6 +15621,7 @@ function refreshAllTabs(){
     else if(t==='commandes')renderCommandesTab(false); // ne redessine que si l'affaire a changé
     else if(t==='docch')renderDocChTab(false); // idem (Doc chantier de l'affaire)
     else if(t==='outillage'&&window.Outillage)window.Outillage.refresh(); // outil donné / rendu par un collègue (pas pendant un scan)
+    else if(t==='retards'&&window.Retards)window.Retards.refresh(); // retard noté par un collègue (pas pendant une saisie)
     else if(t==='modifications'&&!_modsBusy())renderModificationsTab(); // version ajoutée par un collègue
     // gantt déjà rendu ci-dessus si c'est l'onglet actif
   }
@@ -33267,6 +33283,284 @@ window.Outillage=(function(){
   return {render:render,refresh:refresh,leave:leave,canView:canView,canEdit:canEdit,recoverCount:recoverCount,countHeld:function(nm){return countHeld(nm)+kitsOf(nm).length;},_scan:onCode,_S:S,_SC:SC,_KC:KC,_SIG:SIG};
 })();
 </script>
+<script>
+/* ═══════════════ RETARDS — module isolé (21/12/2026, demande de l'utilisateur) ═══════════════
+   Personnel › Retards : on note l'heure d'arrivée d'une personne en retard, le site calcule les minutes.
+   SEULEMENT INFORMATIF (règle de l'utilisateur) : aucune conséquence sur les feuilles d'heure, le Bilan ou autre.
+   Bilan par personne : total de la semaine, du mois et de l'année de la date choisie.
+   Données : STORE.retards = {'AAAA-MM-JJ|nom': {d, nm, exp 'HH:MM', arr 'HH:MM', mo (motif), by, at, _modAt, deleted}}
+   (data.json, fusion entrée par entrée _mergeRetards dans _applyRemote). Heure prévue par défaut : STORE.settings.retardHeure.
+   Droit « retards » (Voir = consulter le bilan ; Modifier = noter / effacer un retard, changer l'heure prévue). Admin = tout. */
+window.Retards=(function(){
+  'use strict';
+  var S={host:null,d:null,q:'',open:null,showOff:false,tab:'jour'};
+  function $(id){return document.getElementById(id);}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function isAdmin(){return typeof CURRENT_ROLE!=='undefined'&&CURRENT_ROLE==='admin';}
+  function canView(){return isAdmin()||(typeof hasView==='function'&&hasView('retards'));}
+  function canEdit(){return isAdmin()||(typeof hasEdit==='function'&&hasEdit('retards'));}
+  function D(){if(!STORE.retards||typeof STORE.retards!=='object')STORE.retards={};return STORE.retards;}
+  function all(){var o=(typeof STORE!=='undefined'&&STORE&&STORE.retards)||{};return Object.keys(o).map(function(k){return o[k];}).filter(function(e){return e&&!e.deleted&&e.d&&e.nm&&mins(e)>0;});}
+  function save(){try{if(typeof saveNow==='function')saveNow();}catch(e){console.warn('retards save',e);}}
+  function me(){return (window.CURRENT_USER_NOM||(window.CURRENT_USER&&CURRENT_USER.email)||'');}
+  function defExp(){var s=STORE.settings&&STORE.settings.retardHeure;return /^\d{1,2}:\d{2}$/.test(s||'')?s:'07:30';}
+
+  /* ── Dates / heures ── */
+  function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function parse(s){var p=String(s).split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
+  function today(){return iso(new Date());}
+  function hm(s){var m=/^(\d{1,2}):(\d{2})/.exec(s||'');return m?(+m[1])*60+(+m[2]):null;}
+  function mins(e){var a=hm(e.arr),x=hm(e.exp);return (a==null||x==null)?0:Math.max(0,a-x);}
+  function dur(m){m=Math.round(m||0);if(m<60)return m+' min';var h=Math.floor(m/60),r=m%60;return h+' h'+(r?' '+String(r).padStart(2,'0'):'');}
+  function hLbl(s){var m=/^(\d{1,2}):(\d{2})/.exec(s||'');return m?(+m[1])+' h '+m[2]:'';}
+  var JOURS=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+  var MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  function dLong(s){var d=parse(s);return JOURS[d.getDay()]+' '+d.getDate()+' '+MOIS[d.getMonth()]+' '+d.getFullYear();}
+  function dShort(s){var d=parse(s);return JOURS[d.getDay()].slice(0,3)+'. '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');}
+  function monday(s){var d=parse(s);d.setDate(d.getDate()-((d.getDay()+6)%7));return d;}
+  function isoWeek(s){var d=parse(s);d.setDate(d.getDate()+3-((d.getDay()+6)%7));var y=d.getFullYear(),w1=new Date(y,0,4);
+    return {y:y,w:1+Math.round(((d-w1)/864e5-3+((w1.getDay()+6)%7))/7)};}
+  function wkKey(s){var w=isoWeek(s);return w.y+'-'+w.w;}
+  // n° de semaine interne du site (Planning réunion, annuaire)
+  function intW(s){try{var m=monday(s);return Math.floor(_daysBetween(W1_2025,m)/7+1e-6)+1;}catch(e){return (typeof TODAY!=='undefined'&&TODAY.w)||0;}}
+  function shift(s,n){var d=parse(s);d.setDate(d.getDate()+n);if(d.getDay()===6)d.setDate(d.getDate()+(n>0?2:-1));else if(d.getDay()===0)d.setDate(d.getDate()+(n>0?1:-2));return iso(d);}
+  function workday(s){var d=parse(s);if(d.getDay()===6)d.setDate(d.getDate()-1);else if(d.getDay()===0)d.setDate(d.getDate()-2);return iso(d);}
+
+  /* ── Personnes : celles du Chantier prévues ce jour-là (comme le Planning réunion) ── */
+  function people(ds){
+    var gp=STORE.globalPersons||{},del=STORE._deletedPersons||{},w=intW(ds),on=[],off=[];
+    Object.keys(gp).forEach(function(nm){var p=gp[nm];if(!nm||!nm.trim()||del[nm]||!p||p.service!=='els_chantier')return;
+      var why='';
+      try{if(typeof gpIsArchived==='function'&&gpIsArchived(nm,w))why='Archivé(e)';}catch(e){}
+      if(!why){try{if(typeof wpIsHidden==='function'&&wpIsHidden(nm,w))why='Masqué(e) au Planning réunion';}catch(e){}}
+      if(!why){try{var st=typeof _personDayStatus==='function'?_personDayStatus(nm,ds,w):null;if(st)why=st.icon+' '+st.label;}catch(e){}}
+      if(!why){try{if(typeof ferieName==='function'&&ferieName(parse(ds)))why='🎌 Férié';}catch(e){}}
+      (why?off:on).push({nm:nm,type:p.type||'',why:why});});
+    // personne qui a déjà un retard ce jour-là : toujours dans la liste
+    all().forEach(function(e){if(e.d===ds&&!on.some(function(x){return x.nm===e.nm;})){off=off.filter(function(x){return x.nm!==e.nm;});on.push({nm:e.nm,type:(gp[e.nm]||{}).type||'',why:''});}});
+    var srt=function(a,b){return a.nm.localeCompare(b.nm,'fr');};
+    return {on:on.sort(srt),off:off.sort(srt)};
+  }
+  function entry(ds,nm){var e=(STORE.retards||{})[ds+'|'+nm];return e&&!e.deleted?e:null;}
+  function ini(nm){return String(nm).split(/\s+/).filter(Boolean).slice(0,2).map(function(x){return x[0];}).join('').toUpperCase();}
+  var TYC={ELS:['#DCE6F0','#345274'],Interim:['#ECE6F0','#634A75'],'S-T':['#FEF3C7','#B45309'],Alternant:['#EAF3EC','#3B6B4A'],Stagiaire:['#DDF1F0','#0B5554']};
+  function avatar(nm,type){var c=TYC[type]||['#EAF2F2','#3F5B5C'];return '<span class="rtd-av" style="background:'+c[0]+';color:'+c[1]+'">'+esc(ini(nm))+'</span>';}
+  function norm(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();}
+
+  /* ── Rendu ── */
+  var CSS='<style id="rtd-css">'
+    +'.rtd{max-width:1100px;margin:0 auto;padding:18px 22px 40px;color:var(--tx,#0F2A2C)}'
+    +'.rtd-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}'
+    +'.rtd-h h2{margin:0;font-size:20px;font-weight:800}.rtd-sub{color:#5B7576;font-size:12.5px}'
+    +'.rtd-tabs{display:flex;gap:6px;margin-left:auto}'
+    +'.rtd-tab{border:1px solid #DCE7E7;background:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-size:13px;font-weight:700;color:#3F5B5C;cursor:pointer}'
+    +'.rtd-tab.on{background:#0E7C7B;border-color:#0E7C7B;color:#fff}'
+    +'.rtd-card{background:#fff;border:1px solid #DCE7E7;border-radius:14px;padding:16px 18px;margin-bottom:14px;box-shadow:0 1px 2px rgba(15,42,44,.04)}'
+    +'.rtd-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}'
+    +'.rtd-nav{border:1px solid #DCE7E7;background:#F7FAFA;border-radius:9px;width:34px;height:34px;font-size:15px;cursor:pointer;color:#0F2A2C}'
+    +'.rtd-nav:hover{background:#EAF2F2}.rtd-day{font-size:16px;font-weight:800;min-width:230px;text-align:center}'
+    +'.rtd-btn{border:1px solid #DCE7E7;background:#fff;border-radius:9px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:700;color:#0F2A2C;cursor:pointer}'
+    +'.rtd-btn:hover{background:#F3F7F7}.rtd-btn.pri{background:#0E7C7B;border-color:#0E7C7B;color:#fff}.rtd-btn.pri:hover{background:#0B5554}'
+    +'.rtd-btn.dan{color:#C8202F;border-color:#F2C4C8}.rtd-btn.dan:hover{background:#FBE3E5}'
+    +'.rtd-exp{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:12.5px;color:#5B7576;font-weight:700}'
+    +'.rtd-in{border:1px solid #C3D5D5;border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;color:#0F2A2C;background:#fff}'
+    +'.rtd-q{flex:1;min-width:180px}'
+    +'.rtd-kpis{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}'
+    +'.rtd-kpi{background:#F7FAFA;border:1px solid #DCE7E7;border-radius:10px;padding:8px 14px}'
+    +'.rtd-kpi b{display:block;font-size:18px}.rtd-kpi span{font-size:11px;color:#5B7576;font-weight:700;text-transform:uppercase;letter-spacing:.04em}'
+    +'.rtd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:12px}'
+    +'.rtd-p{display:flex;align-items:center;gap:10px;border:1px solid #DCE7E7;background:#fff;border-radius:11px;padding:9px 11px;cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%}'
+    +'.rtd-p:hover{border-color:#9FCFCD;background:#F7FAFA}.rtd-p.late{background:#FDF3E3;border-color:#E9C98A}'
+    +'.rtd-p.ro{cursor:default}.rtd-p.off{opacity:.55}'
+    +'.rtd-av{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800;flex-shrink:0}'
+    +'.rtd-nm{font-weight:700;font-size:13.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+    +'.rtd-nm small{display:block;font-weight:600;font-size:11.5px;color:#5B7576;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    +'.rtd-late{font-weight:800;color:#B7791F;font-size:13px;white-space:nowrap}'
+    +'.rtd-sec{font-size:11.5px;font-weight:800;color:#5B7576;letter-spacing:.05em;text-transform:uppercase;margin:16px 0 4px;display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}'
+    +'.rtd-mut{color:#5B7576;font-size:12.5px}'
+    +'.rtd-tbl{width:100%;border-collapse:collapse;font-size:13px}'
+    +'.rtd-tbl th{text-align:left;font-size:11px;font-weight:800;color:#5B7576;letter-spacing:.04em;text-transform:uppercase;padding:8px 10px;border-bottom:2px solid #DCE7E7;background:#F7FAFA;position:sticky;top:0}'
+    +'.rtd-tbl td{padding:9px 10px;border-bottom:1px solid #EAF2F2;vertical-align:middle}'
+    +'.rtd-tbl tr.pr{cursor:pointer}.rtd-tbl tr.pr:hover td{background:#F7FAFA}'
+    +'.rtd-tbl td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}'
+    +'.rtd-tbl th.n{text-align:right}'
+    +'.rtd-tot{font-weight:800}.rtd-cnt{color:#5B7576;font-size:11.5px;font-weight:600;display:block}'
+    +'.rtd-zero{color:#C3D5D5}'
+    +'.rtd-det td{background:#FAFCFC;padding:4px 10px 12px 52px}'
+    +'.rtd-dl{display:grid;grid-template-columns:auto auto auto 1fr;gap:3px 16px;font-size:12.5px}'
+    +'.rtd-dl .h{font-weight:800;color:#B7791F}'
+    +'.rtd-ov{position:fixed;inset:0;background:rgba(15,42,44,.45);z-index:9000;display:flex;align-items:center;justify-content:center;padding:16px}'
+    +'.rtd-mo{background:#fff;border-radius:16px;width:420px;max-width:100%;box-shadow:0 20px 60px rgba(15,42,44,.3);overflow:hidden}'
+    +'.rtd-moh{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid #DCE7E7}'
+    +'.rtd-moh h3{margin:0;font-size:16px;flex:1}.rtd-x{border:none;background:none;font-size:18px;cursor:pointer;color:#5B7576}'
+    +'.rtd-mob{padding:16px 18px}.rtd-lab{font-size:11px;font-weight:800;color:#5B7576;letter-spacing:.05em;text-transform:uppercase;margin:0 0 5px}'
+    +'.rtd-row{display:flex;gap:12px;margin-bottom:14px}.rtd-row>div{flex:1}'
+    +'.rtd-row input[type=time]{width:100%;font-size:20px;font-weight:800;padding:8px 10px}'
+    +'.rtd-res{border-radius:12px;padding:12px 14px;text-align:center;font-size:15px;font-weight:800;margin-bottom:14px}'
+    +'.rtd-res.l{background:#FDF3E3;color:#B7791F}.rtd-res.ok{background:#EAF5EC;color:#15803D}'
+    +'.rtd-res big{display:block;font-size:26px}'
+    +'.rtd-mof{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid #DCE7E7;background:#F7FAFA}'
+    +'.rtd-info{font-size:12px;color:#5B7576;background:#F3F7F7;border-radius:9px;padding:8px 11px;margin-top:10px}'
+    +'@media (max-width:700px){.rtd{padding:12px}.rtd-day{min-width:0;font-size:14px}.rtd-exp{margin-left:0}.rtd-tbl .hm{display:none}}'
+    +'</style>';
+
+  function render(host,opt){
+    S.host=host||S.host;var h=$(S.host);if(!h)return;
+    if(!S.d||(opt&&opt.enter&&!S.touched))S.d=workday(today());
+    if(!canView()){h.innerHTML='<div class="rtd"><div class="rtd-card rtd-mut">🔒 Vous n’avez pas accès aux retards.</div></div>';return;}
+    var sc=h.scrollTop;
+    h.innerHTML=CSS+'<div class="rtd">'+head()+(S.tab==='bilan'?bilanHtml():dayHtml())+'</div>';
+    h.scrollTop=sc;bind(h);
+  }
+  function head(){
+    return '<div class="rtd-h"><div><h2>⏰ Retards</h2><div class="rtd-sub">Suivi informatif : sans effet sur les feuilles d’heure ni sur les heures des affaires.</div></div>'
+      +'<div class="rtd-tabs"><button class="rtd-tab'+(S.tab==='jour'?' on':'')+'" data-ra="tab" data-k="jour">📅 Saisie du jour</button>'
+      +'<button class="rtd-tab'+(S.tab==='bilan'?' on':'')+'" data-ra="tab" data-k="bilan">📊 Bilan par personne</button></div></div>';
+  }
+  function dayHtml(){
+    var ds=S.d,P=people(ds),ed=canEdit(),q=norm(S.q),dayE=all().filter(function(e){return e.d===ds;});
+    var tot=dayE.reduce(function(s,e){return s+mins(e);},0);
+    var f=function(x){return !q||norm(x.nm).indexOf(q)>=0;};
+    var card=function(x,off){var e=entry(ds,x.nm),m=e?mins(e):0;
+      var sub=e?('Arrivé(e) à '+hLbl(e.arr)+' · prévu '+hLbl(e.exp)+(e.mo?' · '+esc(e.mo):'')):(off?esc(x.why):'À l’heure');
+      return '<button class="rtd-p'+(m>0?' late':'')+(ed?'':' ro')+(off?' off':'')+'" data-ra="pick" data-nm="'+esc(x.nm)+'"'+(ed?'':' disabled')+'>'+avatar(x.nm,x.type)
+        +'<span class="rtd-nm">'+esc(x.nm)+'<small>'+sub+'</small></span>'+(m>0?'<span class="rtd-late">+'+dur(m)+'</span>':'')+'</button>';};
+    var on=P.on.filter(f),off=P.off.filter(f);
+    var x='<div class="rtd-card"><div class="rtd-bar">'
+      +'<button class="rtd-nav" data-ra="prev" title="Jour ouvré précédent">◀</button>'
+      +'<div class="rtd-day">'+dLong(ds).replace(/^./,function(c){return c.toUpperCase();})+'</div>'
+      +'<button class="rtd-nav" data-ra="next" title="Jour ouvré suivant">▶</button>'
+      +(ds!==workday(today())?'<button class="rtd-btn" data-ra="today">Aujourd’hui</button>':'')
+      +'<input type="date" class="rtd-in" id="rtd-date" value="'+ds+'" title="Choisir une date">'
+      +'<span class="rtd-exp">Heure d’embauche '+(ed?'<input type="time" class="rtd-in" id="rtd-def" value="'+esc(defExp())+'" title="Heure prévue par défaut (pour tout le monde)">':'<b style="color:#0F2A2C">'+hLbl(defExp())+'</b>')+'</span>'
+      +'</div>'
+      +'<div class="rtd-kpis"><div class="rtd-kpi"><span>Retards ce jour</span><b>'+dayE.length+'</b></div><div class="rtd-kpi"><span>Total du jour</span><b>'+(tot?dur(tot):'—')+'</b></div>'
+      +'<div class="rtd-kpi" style="flex:1;min-width:200px;display:flex;align-items:center"><input class="rtd-in rtd-q" id="rtd-q" placeholder="🔍 Rechercher une personne…" value="'+esc(S.q)+'"></div></div>'
+      +(ed?'<div class="rtd-info">Cliquez sur une personne arrivée en retard pour noter son heure d’arrivée.</div>':'')
+      +'</div>';
+    x+='<div class="rtd-card"><div class="rtd-sec" style="margin-top:0;cursor:default">👷 Prévus ce jour-là · '+on.length+'</div>'
+      +(on.length?'<div class="rtd-grid">'+on.map(function(p){return card(p,false);}).join('')+'</div>':'<div class="rtd-mut" style="margin-top:8px">'+(q?'Aucune personne trouvée.':'Personne du Chantier prévu ce jour-là.')+'</div>');
+    if(off.length){var op=S.showOff||!!q;
+      x+='<div class="rtd-sec" data-ra="off">'+(op?'▾':'▸')+' Pas prévus ce jour-là (congé, absence, école, masqués…) · '+off.length+'</div>'
+        +(op?'<div class="rtd-grid">'+off.map(function(p){return card(p,true);}).join('')+'</div>':'');}
+    return x+'</div>';
+  }
+  function bilanHtml(){
+    var ds=S.d,E=all(),wk=wkKey(ds),mo=ds.slice(0,7),yr=ds.slice(0,4),gp=STORE.globalPersons||{},R={};
+    E.forEach(function(e){if(e.d.slice(0,4)!==yr)return;var r=R[e.nm]||(R[e.nm]={nm:e.nm,w:[0,0],m:[0,0],y:[0,0],list:[]});var m=mins(e);
+      r.y[0]++;r.y[1]+=m;r.list.push(e);if(e.d.slice(0,7)===mo){r.m[0]++;r.m[1]+=m;}if(wkKey(e.d)===wk){r.w[0]++;r.w[1]+=m;}});
+    var rows=Object.keys(R).map(function(k){return R[k];}),q=norm(S.q);
+    if(q)rows=rows.filter(function(r){return norm(r.nm).indexOf(q)>=0;});
+    rows.sort(function(a,b){return b.y[1]-a.y[1]||a.nm.localeCompare(b.nm,'fr');});
+    var iw=isoWeek(ds),d=parse(ds),wl='Semaine '+iw.w,ml=MOIS[d.getMonth()].replace(/^./,function(c){return c.toUpperCase();})+' '+d.getFullYear(),yl='Année '+yr;
+    var sum=function(i){return rows.reduce(function(s,r){return [s[0]+r[i][0],s[1]+r[i][1]];},[0,0]);};
+    var cell=function(v){return v[0]?'<td class="n"><span class="rtd-tot">'+dur(v[1])+'</span><span class="rtd-cnt">'+v[0]+' retard'+(v[0]>1?'s':'')+'</span></td>':'<td class="n rtd-zero">—</td>';};
+    var x='<div class="rtd-card"><div class="rtd-bar">'
+      +'<span class="rtd-mut" style="font-weight:700">Période de référence :</span>'
+      +'<button class="rtd-nav" data-ra="bprev" title="Semaine précédente">◀</button>'
+      +'<div class="rtd-day" style="min-width:0">'+wl+' · '+ml+' · '+yr+'</div>'
+      +'<button class="rtd-nav" data-ra="bnext" title="Semaine suivante">▶</button>'
+      +'<input type="date" class="rtd-in" id="rtd-date" value="'+ds+'">'
+      +'<input class="rtd-in rtd-q" id="rtd-q" placeholder="🔍 Rechercher une personne…" value="'+esc(S.q)+'">'
+      +'<button class="rtd-btn" data-ra="print">🖨 Imprimer / PDF</button></div></div>';
+    x+='<div class="rtd-card" style="padding:0;overflow:auto"><table class="rtd-tbl"><thead><tr><th>Personne</th><th class="n">'+wl+'</th><th class="n">'+esc(ml)+'</th><th class="n">'+yl+'</th></tr></thead><tbody>';
+    if(!rows.length)x+='<tr><td colspan="4" class="rtd-mut" style="padding:18px">'+(q?'Aucune personne trouvée.':'Aucun retard noté en '+yr+'.')+'</td></tr>';
+    rows.forEach(function(r){var op=S.open===r.nm;
+      x+='<tr class="pr" data-ra="open" data-nm="'+esc(r.nm)+'"><td><div style="display:flex;align-items:center;gap:10px">'+avatar(r.nm,(gp[r.nm]||{}).type)+'<b>'+esc(r.nm)+'</b><span class="rtd-mut">'+(op?'▾':'▸')+'</span></div></td>'+cell(r.w)+cell(r.m)+cell(r.y)+'</tr>';
+      if(op){var L=r.list.slice().sort(function(a,b){return a.d<b.d?1:-1;});
+        x+='<tr class="rtd-det"><td colspan="4"><div class="rtd-dl">'+L.map(function(e){return '<span>'+esc(dShort(e.d))+' '+e.d.slice(0,4)+'</span><span>arrivé(e) '+hLbl(e.arr)+' (prévu '+hLbl(e.exp)+')</span><span class="h">+'+dur(mins(e))+'</span><span class="rtd-mut">'+esc(e.mo||'')+'</span>';}).join('')+'</div></td></tr>';}
+    });
+    if(rows.length){x+='<tr><td><b>Total</b></td>'+cell(sum('w'))+cell(sum('m'))+cell(sum('y'))+'</tr>';}
+    return x+'</tbody></table></div>';
+  }
+
+  /* ── Fenêtre : noter l'heure d'arrivée ── */
+  function pick(nm){
+    if(!canEdit())return;var ds=S.d,e=entry(ds,nm),now=new Date();
+    var arr=e?e.arr:(ds===today()?String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'):''),exp=e?e.exp:defExp();
+    closeMo();var ov=document.createElement('div');ov.className='rtd-ov';ov.id='rtd-ov';
+    ov.innerHTML='<div class="rtd-mo" role="dialog"><div class="rtd-moh">'+avatar(nm,((STORE.globalPersons||{})[nm]||{}).type)+'<h3>'+esc(nm)+'<div class="rtd-mut" style="font-weight:600;font-size:12px">'+esc(dLong(ds))+'</div></h3><button class="rtd-x" data-rm="close">✕</button></div>'
+      +'<div class="rtd-mob"><div class="rtd-row"><div><div class="rtd-lab">Heure prévue</div><input type="time" class="rtd-in" id="rtd-exp" value="'+esc(exp)+'"></div>'
+      +'<div><div class="rtd-lab">Heure d’arrivée</div><input type="time" class="rtd-in" id="rtd-arr" value="'+esc(arr)+'"></div></div>'
+      +'<div id="rtd-res"></div><div class="rtd-lab">Motif (facultatif)</div><input class="rtd-in" id="rtd-mo" style="width:100%" maxlength="120" placeholder="Transport, rendez-vous…" value="'+esc(e?e.mo||'':'')+'">'
+      +(e&&e.by?'<div class="rtd-info">Noté par '+esc(e.by)+(e.at?' le '+esc(new Date(e.at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})):'')+'</div>':'')
+      +'</div><div class="rtd-mof">'+(e?'<button class="rtd-btn dan" data-rm="del" style="margin-right:auto">🗑 Effacer ce retard</button>':'')
+      +'<button class="rtd-btn" data-rm="close">Annuler</button><button class="rtd-btn pri" data-rm="ok">✓ Enregistrer</button></div></div>';
+    document.body.appendChild(ov);
+    var upd=function(){var a=hm($('rtd-arr').value),x=hm($('rtd-exp').value),r=$('rtd-res'),b=ov.querySelector('[data-rm="ok"]');
+      if(a==null||x==null){r.innerHTML='';b.disabled=true;return;}
+      var m=a-x;b.disabled=m<=0&&!e;
+      r.innerHTML=m>0?'<div class="rtd-res l"><big>+'+dur(m)+'</big>de retard</div>':'<div class="rtd-res ok">✓ À l’heure'+(e?' (le retard sera effacé)':'')+'</div>';};
+    ['rtd-arr','rtd-exp'].forEach(function(id){$(id).addEventListener('input',upd);});upd();
+    ov.addEventListener('click',function(ev){if(ev.target===ov){closeMo();return;}var b=ev.target.closest('[data-rm]');if(!b)return;var a=b.getAttribute('data-rm');
+      if(a==='close')closeMo();else if(a==='del')del(nm);else if(a==='ok')ok(nm);});
+    ov.addEventListener('keydown',function(ev){if(ev.key==='Escape')closeMo();else if(ev.key==='Enter'&&ev.target.tagName==='INPUT'){ev.preventDefault();var b=ov.querySelector('[data-rm="ok"]');if(!b.disabled)ok(nm);}});
+    setTimeout(function(){var i=$('rtd-arr');if(i)i.focus();},30);
+  }
+  function closeMo(){var o=$('rtd-ov');if(o)o.remove();}
+  function ok(nm){
+    var ds=S.d,arr=$('rtd-arr').value,exp=$('rtd-exp').value,mo=$('rtd-mo').value.trim(),k=ds+'|'+nm,R=D();
+    if(hm(arr)==null||hm(exp)==null)return;
+    if(hm(arr)-hm(exp)<=0){if(R[k]&&!R[k].deleted){del(nm);}else closeMo();return;}
+    R[k]={d:ds,nm:nm,exp:exp,arr:arr,mo:mo,by:me(),at:Date.now(),_modAt:Date.now()};
+    save();closeMo();draw();toast('✓ Retard de '+dur(hm(arr)-hm(exp))+' noté pour '+nm);
+  }
+  function del(nm){var k=S.d+'|'+nm,R=D();if(!R[k])return closeMo();
+    R[k]={d:S.d,nm:nm,deleted:true,by:me(),at:Date.now(),_modAt:Date.now()};save();closeMo();draw();toast('Retard effacé ('+nm+')');}
+
+  /* ── Impression du bilan ── */
+  function printBilan(){
+    var ds=S.d,wk=wkKey(ds),mo=ds.slice(0,7),yr=ds.slice(0,4),R={};
+    all().forEach(function(e){if(e.d.slice(0,4)!==yr)return;var r=R[e.nm]||(R[e.nm]={nm:e.nm,w:[0,0],m:[0,0],y:[0,0]});var m=mins(e);
+      r.y[0]++;r.y[1]+=m;if(e.d.slice(0,7)===mo){r.m[0]++;r.m[1]+=m;}if(wkKey(e.d)===wk){r.w[0]++;r.w[1]+=m;}});
+    var rows=Object.keys(R).map(function(k){return R[k];}).sort(function(a,b){return b.y[1]-a.y[1]||a.nm.localeCompare(b.nm,'fr');});
+    var d=parse(ds),wl='Semaine '+isoWeek(ds).w,ml=MOIS[d.getMonth()]+' '+d.getFullYear();
+    var c=function(v){return v[0]?'<b>'+dur(v[1])+'</b><br><small>'+v[0]+' retard'+(v[0]>1?'s':'')+'</small>':'—';};
+    var now=new Date(),logo=(typeof LOGO_ELS_B64!=='undefined')?LOGO_ELS_B64:'';
+    var html='<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Retards_'+yr+'_S'+isoWeek(ds).w+'</title><style>'
+      +'@page{size:A4 portrait;margin:14mm}body{font-family:Segoe UI,Arial,sans-serif;color:#0F2A2C;margin:0}'
+      +'.h{display:flex;align-items:center;gap:16px;border-bottom:3px solid #0E7C7B;padding-bottom:10px;margin-bottom:14px}.h img{height:46px}'
+      +'h1{margin:0;font-size:20px}.s{color:#5B7576;font-size:12px}.d{margin-left:auto;color:#C8202F;font-size:12px;font-weight:700}'
+      +'table{width:100%;border-collapse:collapse;font-size:12.5px}th{background:#0B3B3E;color:#fff;text-align:left;padding:7px 9px;font-size:11px}'
+      +'td{padding:7px 9px;border-bottom:1px solid #DCE7E7}td.n,th.n{text-align:right}small{color:#5B7576}tr.t td{border-top:2px solid #0F2A2C;font-weight:700}'
+      +'.no{font-size:11px;color:#5B7576;margin-top:12px}.pb{margin:12px 0}@media print{.pb{display:none}}</style></head><body>'
+      +'<div class="pb"><button onclick="print()" style="padding:8px 16px;font-weight:700;cursor:pointer">🖨 Imprimer / Enregistrer en PDF</button></div>'
+      +'<div class="h">'+(logo?'<img src="'+logo+'">':'')+'<div><h1>Bilan des retards</h1><div class="s">'+wl+' · '+ml+' · année '+yr+'</div></div><div class="d">Édité le '+now.toLocaleDateString('fr-FR')+' à '+now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+'</div></div>'
+      +'<table><thead><tr><th>Personne</th><th class="n">'+wl+'</th><th class="n">'+ml+'</th><th class="n">Année '+yr+'</th></tr></thead><tbody>'
+      +(rows.length?rows.map(function(r){return '<tr><td>'+esc(r.nm)+'</td><td class="n">'+c(r.w)+'</td><td class="n">'+c(r.m)+'</td><td class="n">'+c(r.y)+'</td></tr>';}).join(''):'<tr><td colspan="4">Aucun retard noté en '+yr+'.</td></tr>')
+      +(rows.length?(function(){var s=function(i){return rows.reduce(function(a,r){return [a[0]+r[i][0],a[1]+r[i][1]];},[0,0]);};return '<tr class="t"><td>Total</td><td class="n">'+c(s('w'))+'</td><td class="n">'+c(s('m'))+'</td><td class="n">'+c(s('y'))+'</td></tr>';})():'')
+      +'</tbody></table><div class="no">Suivi informatif : sans effet sur les feuilles d’heure.</div><script>setTimeout(function(){print();},400)<\/script></body></html>';
+    var u=URL.createObjectURL(new Blob([html],{type:'text/html'}));window.open(u,'_blank');setTimeout(function(){URL.revokeObjectURL(u);},60000);
+  }
+
+  /* ── Événements ── */
+  function bind(h){
+    if(h._rtdBound)return;h._rtdBound=1;
+    h.addEventListener('click',function(ev){var b=ev.target.closest('[data-ra]');if(!b||!h.contains(b))return;var a=b.getAttribute('data-ra');
+      if(a==='tab'){S.tab=b.getAttribute('data-k');S.open=null;draw();}
+      else if(a==='prev'){S.d=shift(S.d,-1);S.touched=1;draw();}
+      else if(a==='next'){S.d=shift(S.d,1);S.touched=1;draw();}
+      else if(a==='bprev'){S.d=shift(S.d,-7);S.touched=1;draw();}
+      else if(a==='bnext'){S.d=shift(S.d,7);S.touched=1;draw();}
+      else if(a==='today'){S.d=workday(today());S.touched=0;draw();}
+      else if(a==='off'){S.showOff=!S.showOff;draw();}
+      else if(a==='pick')pick(b.getAttribute('data-nm'));
+      else if(a==='open'){var n=b.getAttribute('data-nm');S.open=S.open===n?null:n;draw();}
+      else if(a==='print')printBilan();});
+    h.addEventListener('change',function(ev){var t=ev.target;
+      if(t.id==='rtd-date'&&t.value){S.d=S.tab==='jour'?workday(t.value):t.value;S.touched=1;draw();}
+      else if(t.id==='rtd-def'&&canEdit()&&/^\d{1,2}:\d{2}$/.test(t.value)){if(!STORE.settings)STORE.settings={};STORE.settings.retardHeure=t.value;save();toast('Heure d’embauche par défaut : '+hLbl(t.value));}});
+    h.addEventListener('input',function(ev){if(ev.target.id!=='rtd-q')return;S.q=ev.target.value;var p=ev.target.selectionStart;draw();var i=$('rtd-q');if(i){i.focus();try{i.setSelectionRange(p,p);}catch(e){}}});
+  }
+  function draw(){if(S.host)render(S.host);}
+  function busy(){var a=document.activeElement;return !!$('rtd-ov')||!!(a&&a.closest&&a.closest('.rtd')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName));}
+  function refresh(){if(!S.host||busy())return;var h=$(S.host);if(h&&h.offsetParent!==null)draw();}
+  function leave(){closeMo();}
+  function toast(m){var t=$('rtd-toast');if(!t){t=document.createElement('div');t.id='rtd-toast';t.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#0B3B3E;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;font-weight:700;z-index:9500;box-shadow:0 8px 24px rgba(15,42,44,.3)';document.body.appendChild(t);}
+    t.textContent=m;t.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(function(){t.style.display='none';},3000);}
+  return {render:render,refresh:refresh,leave:leave,canView:canView,canEdit:canEdit,_S:S,_mins:mins};
+})();
+</script>
 
 <div id="sec-side" aria-label="Affaires"></div>
 <script>
@@ -33332,6 +33626,9 @@ window.PetroNav=(function(){
         on:function(){return qrOpen();},go:function(){openQR();}},
       {k:'absences',lbl:'Absences',vis:function(){return secVis('.nb[data-tab="personnel"]')&&secVis('[data-pt="absences"]');},
         on:function(){return !qrOpen()&&nbOn()==='personnel'&&window._personnelTab==='absences';},go:function(){switchPersonnelTab('absences');}},
+      // (21/12/2026) Retards : heure d'arrivée + bilan, informatif seulement (droit « retards », admin)
+      {k:'retards',lbl:'Retards',vis:function(){return !!(window.Retards&&window.Retards.canView());},
+        on:function(){return !qrOpen()&&nbOn()==='retards';},go:function(){switchTab('retards');}},
       // (01/12/2026) Outillage : qui a quel outil (droit « outillage », admin)
       {k:'outil',lbl:'Outillage',vis:function(){return !!(window.Outillage&&window.Outillage.canView());},
         badge:function(){return window.Outillage&&window.Outillage.recoverCount?window.Outillage.recoverCount():0;},badgeTitle:function(n){return n+' personne'+(n>1?'s':'')+' avec du matériel à récupérer';},
