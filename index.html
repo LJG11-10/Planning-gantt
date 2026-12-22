@@ -1266,7 +1266,7 @@
     // — mais uniquement à partir de la semaine actuelle : l'historique des
     // semaines passées reste (la personne était bien là ce jour-là).
     var _delAll2=STORE._deletedPersons||{};
-    var _curWkSync=TODAY?TODAY.w:0;
+    var _curWkSync=curWkN();
     if(STORE.weekPlan){
       Object.keys(STORE.weekPlan).forEach(function(wk){
         if(+wk<_curWkSync)return; // semaine passée : on ne touche pas
@@ -4575,7 +4575,7 @@ window.DroitsAcces = (function () {
     {key:'architecture', sec:'aff', label:'Architecture', hint:'Voir : consulter, exporter en PDF. Modifier : dessiner, relier, bibliothèque des références.'},
     {key:'plaque_pe', sec:'aff', label:'Plaque PE'},
     {key:'annuaire',  sec:'pers', label:'Annuaire', hint:'Modifier : ajouter, modifier, archiver des personnes.'},
-    {key:'qr_feuille', sec:'pers', label:'QR code feuille d’heure', hint:'Voir : l’onglet. Modifier : afficher le QR code, valider et débloquer les feuilles.'},
+    {key:'qr_feuille', sec:'pers', label:'QR codes', hint:'Feuille d’heure et présence. Voir : l’onglet. Modifier : valider et débloquer les feuilles, corriger un pointage de présence.'},
     {key:'outillage', sec:'pers', label:'Outillage', hint:'Voir : qui a quel outil. Modifier : ajouter, donner, reprendre, déclarer perdu.'},
     {key:'retards',   sec:'pers', label:'Retards', hint:'Voir : le bilan des retards par personne. Modifier : noter / effacer un retard, changer l’heure d’embauche.'},
     {key:'rappels',   sec:'pers', label:'Rappels et alertes'},
@@ -5957,6 +5957,8 @@ function isoWeekOf(w){
 }
 // Année de la semaine ISO (celle du jeudi) : S1 du 4 janvier 2027 → 2027, S53 du 28 décembre 2026 → 2026.
 function isoYearOf(w){return weekDayToDate(w,3).getFullYear();}
+// « S1 » si c'est l'année en cours, sinon « S50 2026 »
+function isoLbl(w){var y=isoYearOf(w);return 'S'+isoWeekOf(w)+(y!==isoYearOf(curWkN())?' '+y:'');}
 // <option> de toutes les semaines du site (n° ISO), groupées par année : 2026, 2027, début 2028
 function weekOptsByYear(sel){
   var h='',cy=null,t=TODAY;
@@ -6127,6 +6129,9 @@ function todayInfo(){
   if(w<1||w>1000)return null; // garde-fou large, pas une vraie limite d'année
   return{w,di};
 }
+// (22/12/2026) N° de la semaine en cours, samedi et dimanche compris (TODAY est null le week-end). À utiliser pour toute
+// règle « à partir de la semaine en cours » : avec TODAY, le week-end donnait la semaine 0 / 1 de 2026.
+function curWkN(){return Math.max(1,Math.floor(_daysBetween(W1_2025,new Date())/7)+1);}
 // IMPORTANT : TODAY n'est plus une valeur stockée qui peut devenir périmée.
 // C'est maintenant une propriété "calculée à la volée" : chaque fois que
 // quelque part dans le code on lit TODAY, ça relance todayInfo() et recalcule
@@ -6781,7 +6786,7 @@ function saveGlobalPerson(origNm, newNm, type, habsArr, service, email){
   // (01/12/2026, demande de l'utilisateur) personne NOUVELLE (ou remise après suppression) : présente dans le Planning
   // réunion / les feuilles d'heure seulement à partir de la semaine en cours ; masquée avant (wpIsHidden, `since`),
   // sauf les semaines où elle a déjà des cases dans le Planning réunion.
-  if(!gp[newNm])gp[newNm]={since:(typeof TODAY!=='undefined'&&TODAY&&TODAY.w)||undefined};
+  if(!gp[newNm])gp[newNm]={since:curWkN()};
   gp[newNm].name=newNm;
   gp[newNm].type=type||'';
   gp[newNm].habilitations=habsArr||[];
@@ -6855,7 +6860,7 @@ function deleteGlobalPerson(nm){
   // 4. Supprimer du weekPlan — uniquement la semaine actuelle et les suivantes.
   // Les semaines PASSÉES restent (historique réel : la personne était bien là
   // ce jour-là, même si elle a quitté depuis).
-  var _curWkDel=TODAY?TODAY.w:0;
+  var _curWkDel=curWkN();
   Object.keys(STORE.weekPlan||{}).forEach(function(wk){
     if(+wk<_curWkDel)return; // semaine passée : on la laisse telle quelle
     var wkData=STORE.weekPlan[wk];
@@ -7108,7 +7113,7 @@ function renderPersonnelSearch(){
           html+='<div data-pp="'+escHtml(p3.name)+'" style="display:flex;align-items:center;gap:10px;border:1px solid #DCE7E7;border-radius:12px;padding:10px 12px;background:#FAFAFC;min-width:0;cursor:pointer" onclick="openPersonProfile(\''+sn3+'\')" title="Voir sa fiche et son historique">';
           html+='<div style="width:36px;height:36px;border-radius:50%;background:#C9C6D9;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;flex-shrink:0">'+escHtml(ini3)+'</div>';
           html+='<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:13.5px;color:#5B7576;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escHtml(p3.name)+'</div>';
-          html+='<div style="font-size:11px;color:#7C9394">'+(p3.type?escHtml(p3.type)+' · ':'')+'archivé(e) le '+escHtml(d3)+(a.w!=null?' (S'+isoWeekOf(+a.w)+')':'')+(a.by?' par '+escHtml(a.by):'')+'</div></div>';
+          html+='<div style="font-size:11px;color:#7C9394">'+(p3.type?escHtml(p3.type)+' · ':'')+'archivé(e) le '+escHtml(d3)+(a.w!=null?' ('+isoLbl(+a.w)+')':'')+(a.by?' par '+escHtml(a.by):'')+'</div></div>';
           if(gpCanArchive())html+='<button onclick="event.stopPropagation();unarchivePerson(\''+sn3+'\')" style="flex-shrink:0;height:30px;padding:0 10px;border-radius:9px;border:1px solid #C3D5D5;background:#fff;color:#173F42;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit">↩ Désarchiver</button>';
           html+='</div>';
         });
@@ -7146,7 +7151,7 @@ function renderOverview(){
   if(!cont)return;
 
   // ── Semaine courante ───────────────────────────────────────────────
-  var curWk=window._dbwk||(TODAY?TODAY.w:2);
+  var curWk=window._dbwk||(curWkN());
   var wpWk=STORE.weekPlan&&STORE.weekPlan[curWk]||{};
   var gp=STORE.globalPersons||{};
   var del=STORE._deletedPersons||{};
@@ -7186,9 +7191,9 @@ function renderOverview(){
   var wkLabel='Semaine '+isoWeekOf(curWk);
   try{
     if(typeof weekDayToDate==='function'){
-      var mon=weekDayToDate((curWk-1)*5);
-      var fri=weekDayToDate((curWk-1)*5+4);
-      if(mon&&fri)wkLabel='Semaine '+isoWeekOf(curWk)+' · '+mon.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'})+' – '+fri.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'});
+      var mon=weekDayToDate(curWk,0); // (22/12/2026) recevait un n° de jour → « Invalid Date »
+      var fri=weekDayToDate(curWk,4);
+      if(mon&&fri)wkLabel='Semaine '+isoWeekOf(curWk)+' · '+mon.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'})+' – '+fri.toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'});
     }
   }catch(e){}
 
@@ -7452,7 +7457,7 @@ function renderDashboard(){
 function dbEquipe(){
   // Semaine en cours par défaut, pour voir immédiatement qui est affecté où
   // cette semaine, suivant ce qui a été rempli dans Planning réunion.
-  if(!window._eqWk)window._eqWk=TODAY?TODAY.w:2;
+  if(!window._eqWk)window._eqWk=curWkN();
   var selWk=window._eqWk;
   var DN=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
 
@@ -9000,7 +9005,7 @@ function confirmFortuit(){
         // Fallback sur e/dEnd (ancien format)
         _lastD5=(actObj.e-1)*5+(actObj.dEnd!=null?actObj.dEnd:4);
       } else {
-        var cw=TODAY?TODAY.w:1;
+        var cw=curWkN();
         _lastD5=(cw-1)*5+4; // Vendredi de la semaine courante
       }
       // Créer/étendre reelDays : copier le réel existant + ajouter durDays jours après
@@ -10468,7 +10473,7 @@ function downloadPlanning(mode){
   // dépendrait mal du contexte d'impression. A3 paysage = 420mm ; A4 paysage = 297mm.
   var _ganttPrintWidthMm=(mode==='client'?420:297)-14;
   var html='<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8">'
-    +'<title>'+esc(aff)+' — Planning '+PLANNING_YEAR+'</title>'
+    +'<title>'+esc(aff)+' — Planning '+new Date().getFullYear()+'</title>'
     +'<style>*{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}body{font-family:Arial,sans-serif;color:#1A1917;padding:20px}.recap-page{max-width:1100px;margin:0 auto}.gantt-page{max-width:none!important;width:100%;overflow-x:scroll;overflow-y:auto;max-height:70vh;border:1px solid #DCE7E7;border-radius:8px}.gantt-page::-webkit-scrollbar{height:18px;width:18px}.gantt-page::-webkit-scrollbar-track{background:#EEF3F3}.gantt-page::-webkit-scrollbar-thumb{background:#8EA3A4;border-radius:9px;border:3px solid #EEF3F3}.gantt-page::-webkit-scrollbar-thumb:hover{background:#5B7576}.pc-hidden{display:none}.pc-hdr:hover{filter:brightness(1.08)}.pc-arrow{display:inline-block;width:12px;font-size:10px}.print-only{display:none}'
     +'.gz-daylabel{display:none}.gz-daybar{display:none}#gantt-table.gz-daymode .gz-wklabel{display:none}#gantt-table.gz-daymode .gz-daylabel{display:flex}#gantt-table.gz-daymode .gz-wkbar{display:none}#gantt-table.gz-daymode .gz-daybar{display:flex}'
     +'@media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}body{padding:0;max-width:100%;overflow:visible}table{table-layout:fixed;border-collapse:collapse}.recap-page table{width:100%!important}tr{page-break-inside:avoid}.no-print{display:none!important}.print-only{display:block!important;margin-bottom:14px;font-size:26px;font-weight:900;color:#1F4E79}.gantt-page{padding:4px;width:'+_ganttPrintWidthMm+'mm!important;max-width:'+_ganttPrintWidthMm+'mm!important;max-height:none!important;overflow:visible!important;border:none!important}.gantt-page table{width:'+_ganttPrintWidthMm+'mm!important}'
@@ -10917,7 +10922,7 @@ function dbBuildPlanningGrid(){
   // même si elle est partie depuis) — y compris si la suppression a eu
   // lieu pendant cette même semaine, pas seulement les semaines
   // antérieures.
-  var _curWkGAP=TODAY?TODAY.w:0;
+  var _curWkGAP=curWkN();
   if(selWk<=_curWkGAP){
     var _wkDataHist=(STORE.weekPlan&&STORE.weekPlan[selWk])||{};
     Object.keys(_wkDataHist).forEach(function(key){
@@ -11791,6 +11796,7 @@ function addCongePeriod(name){
   if(!start||!end||!start.value||!end.value)return;
   var d=new Date(start.value),dEnd=new Date(end.value);
   if(d>dEnd){var tmp=d;d=dEnd;dEnd=tmp;}
+  if(absYear()<d.getFullYear()||absYear()>dEnd.getFullYear())window._absYear=d.getFullYear();
   if(!STORE.absences)STORE.absences={};
   if(!STORE.absences[name])STORE.absences[name]={school:[],company:[],congesDays:[]};
   if(!STORE.absences[name].congesDays)STORE.absences[name].congesDays=[];
@@ -11810,8 +11816,8 @@ function addCongePeriod(name){
 }
 
 function clearAllConges(name){
-  if(!confirm('Effacer tous les congés de '+name+' ?'))return;
-  if(STORE.absences&&STORE.absences[name])STORE.absences[name].congesDays=[];
+  if(!confirm('Effacer tous les congés '+absYear()+' de '+name+' ?\n\nLes autres années ne changent pas.'))return;
+  if(STORE.absences&&STORE.absences[name]){var _yc=absInYear(STORE.absences[name].congesDays);STORE.absences[name].congesDays=(STORE.absences[name].congesDays||[]).filter(function(k){return _yc.indexOf(k)<0;});}
   localStorage.setItem('plan26v5',JSON.stringify(STORE));
   // Sauvegarder globalPersons séparément pour survivre aux rechargements STORE
   localStorage.setItem(GP_KEY,JSON.stringify(STORE.globalPersons||{}));
@@ -11845,7 +11851,7 @@ function _personDayStatus(nm,dateISO,wk){
 // où elle a quelque chose (case du Planning réunion, heures dans une feuille d'heure, panier / trajet / zone…), au plus
 // tard la semaine en cours (rien du tout = ajoutée récemment). Gardée dans la fiche (`since` + `sinceAuto`).
 function _gpAutoSince(nm,g){
-  var cur=(typeof TODAY!=='undefined'&&TODAY&&TODAY.w)||0;if(!cur)return null;
+  var cur=curWkN();
   if(!window._gpSnapReady)return null; // pas avant la fusion avec le serveur : sinon, données incomplètes → tout le monde masqué à tort
   var first=cur,pre=nm+'::',ok=function(w){w=+w;if(isFinite(w)&&w<first)first=w;};
   var filled=function(v){v=Array.isArray(v)?v:(v?[v]:[]);return v.some(function(e){return e&&(e.aff||e.actId||(e.comment&&String(e.comment).trim()));});};
@@ -11890,7 +11896,7 @@ async function _gpArchQr(nm,active){
 async function archivePerson(nm){
   if(!gpCanArchive()){alert('Seuls les administrateurs et les chefs de chantier peuvent archiver une personne.');return;}
   var g=STORE.globalPersons&&STORE.globalPersons[nm];if(!g)return;
-  var w=TODAY?TODAY.w:0;
+  var w=curWkN();
   if(!confirm('Archiver '+nm+' ?\n\n• À partir de la semaine S'+isoWeekOf(w+1)+', '+nm+' n’apparaît plus dans le Planning réunion, les feuilles d’heure, l’annuaire et les listes.\n• Les semaines d’avant ne changent pas.\n• Ses heures restent dans le Bilan de toutes les affaires.\n• Son identifiant QR code (s’il en a un) est désactivé.\n\nVous le retrouverez en bas de l’annuaire, dans « Archivées », pour le désarchiver.'))return;
   var by=(window.CURRENT_USER_NOM)||((typeof CURRENT_USER!=='undefined'&&CURRENT_USER&&CURRENT_USER.email)||'');
   g.archived={at:Date.now(),w:w,by:by};g._modAt=Date.now();
@@ -11907,7 +11913,7 @@ async function unarchivePerson(nm){
   if(!confirm('Désarchiver '+nm+' ?\n\n'+nm+' revient dans l’annuaire, le Planning réunion et les feuilles d’heure, et son identifiant QR code (s’il en a un) est réactivé.'))return;
   // Les semaines pendant lesquelles la personne était archivée restent masquées dans le Planning réunion
   // (elle n'était pas là) ; elle réapparaît à partir de la semaine en cours.
-  var a=g.archived,cur=TODAY?TODAY.w:0;
+  var a=g.archived,cur=curWkN();
   if(!g.hiddenWeeks||typeof g.hiddenWeeks!=='object')g.hiddenWeeks={};
   if(+a.w+1<cur&&g.hiddenWeeks[+a.w+1]==null)g.hiddenWeeks[+a.w+1]=true;
   if(g.hiddenWeeks[cur]==null)g.hiddenWeeks[cur]=false;
@@ -12049,9 +12055,20 @@ function getCongesDays(name){
   return STORE.absences[name].congesDays;
 }
 
+// (22/12/2026) Congés / Formation / Absence : année affichée (celle d'aujourd'hui par défaut) + ◀ ▶. Les jours gardent leur
+// vraie date (AAAA-MM-JJ) : changer d'année ne change que l'affichage, les compteurs et « Effacer ».
+function absYear(){return window._absYear||new Date().getFullYear();}
+function absYearGo(d){window._absYear=absYear()+d;renderAbsences();}
+function absInYear(list){var y=absYear()+'-';return (list||[]).filter(function(k){return String(k).indexOf(y)===0;});}
+function absYearBar(){
+  var b='width:34px;height:34px;border-radius:8px;border:1px solid var(--bd);background:var(--bg2);color:var(--tx);cursor:pointer;font-weight:800;font-family:inherit';
+  return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><button type="button" onclick="absYearGo(-1)" title="Année précédente" aria-label="Année précédente" style="'+b+'">◀</button>'
+    +'<div style="font-size:18px;font-weight:900;color:var(--tx);min-width:60px;text-align:center">'+absYear()+'</div>'
+    +'<button type="button" onclick="absYearGo(1)" title="Année suivante" aria-label="Année suivante" style="'+b+'">▶</button></div>';
+}
 function buildCongesCalendar(name){
   var days=getCongesDays(name);
-  var year=PLANNING_YEAR;
+  var year=absYear();
   var moisFr=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
   var jourFr=['D','L','M','M','J','V','S'];
   var html='';
@@ -12120,6 +12137,7 @@ function addAbsPeriod(kind,name){
   if(!start||!end||!start.value||!end.value)return;
   var d=new Date(start.value),dEnd=new Date(end.value);
   if(d>dEnd){var tmp=d;d=dEnd;dEnd=tmp;}
+  if(absYear()<d.getFullYear()||absYear()>dEnd.getFullYear())window._absYear=d.getFullYear();
   if(!STORE.absences)STORE.absences={};
   if(!STORE.absences[name])STORE.absences[name]={school:[],company:[]};
   if(!STORE.absences[name][cfg.field])STORE.absences[name][cfg.field]=[];
@@ -12138,8 +12156,8 @@ function addAbsPeriod(kind,name){
 }
 function clearAllAbsDays(kind,name){
   var cfg=_ABS_DAY_KINDS[kind];if(!cfg)return;
-  if(!confirm('Effacer tous les jours de '+cfg.label.toLowerCase()+' de '+name+' ?'))return;
-  if(STORE.absences&&STORE.absences[name])STORE.absences[name][cfg.field]=[];
+  if(!confirm('Effacer tous les jours de '+cfg.label.toLowerCase()+' '+absYear()+' de '+name+' ?\n\nLes autres années ne changent pas.'))return;
+  if(STORE.absences&&STORE.absences[name]){var _ya=absInYear(STORE.absences[name][cfg.field]);STORE.absences[name][cfg.field]=(STORE.absences[name][cfg.field]||[]).filter(function(k){return _ya.indexOf(k)<0;});}
   localStorage.setItem('plan26v5',JSON.stringify(STORE));
   localStorage.setItem(GP_KEY,JSON.stringify(STORE.globalPersons||{}));
   scheduleSupa();
@@ -12153,7 +12171,7 @@ function getAbsDays(kind,name){
 function buildAbsCalendar(kind,name){
   var cfg=_ABS_DAY_KINDS[kind];
   var days=getAbsDays(kind,name);
-  var year=PLANNING_YEAR;
+  var year=absYear();
   var moisFr=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
   var html='';
   for(var m=0;m<12;m++){
@@ -12204,13 +12222,13 @@ function _renderAbsDayTabBody(kind,allNames,_gp,selP){
     ptabs+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">';
     names.forEach(function(nm){
       var isSel=nm===selP;
-      var nb=getAbsDays(kind,nm).length;
+      var nb=absInYear(getAbsDays(kind,nm)).length;
       ptabs+='<button onclick="window._absPerson=\''+nm.replace(/'/g,"\\'")+'\';renderAbsences()" style="padding:8px 16px;border-radius:20px;border:2px solid '+(isSel?'var(--ac)':'var(--bd)')+';background:'+(isSel?'var(--ac)':'var(--bg2)')+';color:'+(isSel?'#fff':'var(--tx)')+';font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">'+nm+(nb?'<span style="margin-left:6px;background:'+(isSel?'rgba(255,255,255,.25)':'#ECE6F0')+';color:'+(isSel?'#fff':cfg.color)+';border-radius:10px;padding:1px 7px;font-size:10px">'+nb+'j</span>':'')+'</button>';
     });
     ptabs+='</div>';
   });
 
-  var list=getAbsDays(kind,selP).sort();
+  var list=absInYear(getAbsDays(kind,selP)).sort();
   var nbJours=list.length;
   var safeId=kind+'-'+selP.replace(/[^a-z0-9]/gi,'_');
   var addPeriod='<div style="background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r2);padding:14px 16px;margin-bottom:20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">';
@@ -12219,14 +12237,14 @@ function _renderAbsDayTabBody(kind,allNames,_gp,selP){
   addPeriod+='<span style="font-size:12px;color:var(--tx3)">→</span>';
   addPeriod+='<input type="date" id="abs-end-'+safeId+'" style="border:1px solid var(--bd);border-radius:var(--r);padding:5px 8px;font-size:12px;font-family:inherit;background:var(--bg2);color:var(--tx)">';
   addPeriod+='<button onclick="addAbsPeriod(\''+kind+'\',\''+selP.replace(/'/g,"\\'")+'\')\" style="padding:6px 16px;border-radius:var(--r);background:'+cfg.color+';border:none;color:#fff;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Marquer comme '+cfg.label.toLowerCase()+'</button>';
-  if(nbJours>0)addPeriod+='<button onclick="clearAllAbsDays(\''+kind+'\',\''+selP.replace(/'/g,"\\'")+'\')\" style="padding:6px 14px;border-radius:var(--r);background:var(--bg3);border:1px solid var(--bd);color:var(--tx3);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">🗑 Effacer tout</button>';
+  if(nbJours>0)addPeriod+='<button onclick="clearAllAbsDays(\''+kind+'\',\''+selP.replace(/'/g,"\\'")+'\')\" style="padding:6px 14px;border-radius:var(--r);background:var(--bg3);border:1px solid var(--bd);color:var(--tx3);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">🗑 Effacer '+absYear()+'</button>';
   addPeriod+='</div>';
 
   var statsHtml='';
   if(nbJours>0){
     statsHtml='<div style="background:#F4F1F6;border:1px solid #DCD0E2;border-radius:var(--r2);padding:10px 16px;margin-bottom:20px;display:flex;align-items:center;gap:12px">';
     statsHtml+='<span style="font-size:28px;font-weight:900;color:'+cfg.color+'">'+nbJours+'</span>';
-    statsHtml+='<div><div style="font-size:12px;font-weight:700;color:'+cfg.color+'">jour(s) de '+cfg.label.toLowerCase()+' planifié(s)</div>';
+    statsHtml+='<div><div style="font-size:12px;font-weight:700;color:'+cfg.color+'">jour(s) de '+cfg.label.toLowerCase()+' en '+absYear()+'</div>';
     statsHtml+='<div style="font-size:11px;color:#8EA3A4">Valable sur toutes les affaires • Visible dans le Planning Réunion</div></div>';
     statsHtml+='</div>';
   }
@@ -12237,7 +12255,7 @@ function _renderAbsDayTabBody(kind,allNames,_gp,selP){
   legend+='<span><span style="display:inline-block;width:12px;height:12px;background:#FEF08A;border-radius:2px;border:1px solid #C9A33A;vertical-align:middle;margin-right:4px"></span>Aujourd\'hui</span>';
   legend+='</div>';
 
-  return ptabs+statsHtml+addPeriod+legend+buildAbsCalendar(kind,selP);
+  return ptabs+statsHtml+addPeriod+absYearBar()+legend+buildAbsCalendar(kind,selP);
 }
 
 function renderAbsences(){
@@ -12315,14 +12333,14 @@ function renderAbsences(){
         ptabs+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">';
         names.forEach(function(nm){
           var isSel=nm===selP;
-          var nb=getCongesDays(nm).length;
+          var nb=absInYear(getCongesDays(nm)).length;
           ptabs+='<button onclick="window._absPerson=\''+nm.replace(/'/g,"\\'")+'\';renderAbsences()" style="padding:8px 16px;border-radius:20px;border:2px solid '+(isSel?'var(--ac)':'var(--bd)')+';background:'+(isSel?'var(--ac)':'var(--bg2)')+';color:'+(isSel?'#fff':'var(--tx)')+';font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">'+nm+(nb?'<span style="margin-left:6px;background:'+(isSel?'rgba(255,255,255,.25)':'#FEE2E2')+';color:'+(isSel?'#fff':'#C8202F')+';border-radius:10px;padding:1px 7px;font-size:10px">'+nb+'j</span>':'')+'</button>';
         });
         ptabs+='</div>';
       });
 
       // Jours de congé count
-      var congesList=getCongesDays(selP).sort();
+      var congesList=absInYear(getCongesDays(selP)).sort();
       var nbJours=congesList.length;
 
       // Ajouter une période
@@ -12333,7 +12351,7 @@ function renderAbsences(){
       addPeriod+='<span style="font-size:12px;color:var(--tx3)">→</span>';
       addPeriod+='<input type="date" id="conge-end-'+safeId+'" style="border:1px solid var(--bd);border-radius:var(--r);padding:5px 8px;font-size:12px;font-family:inherit;background:var(--bg2);color:var(--tx)">';
       addPeriod+='<button onclick="addCongePeriod(\''+selP.replace(/'/g,"\\'")+'\')\" style="padding:6px 16px;border-radius:var(--r);background:#EF4444;border:none;color:#fff;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Marquer comme congé</button>';
-      if(nbJours>0)addPeriod+='<button onclick="clearAllConges(\''+selP.replace(/'/g,"\\'")+'\')\" style="padding:6px 14px;border-radius:var(--r);background:var(--bg3);border:1px solid var(--bd);color:var(--tx3);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">🗑 Effacer tout</button>';
+      if(nbJours>0)addPeriod+='<button onclick="clearAllConges(\''+selP.replace(/'/g,"\\'")+'\')\" style="padding:6px 14px;border-radius:var(--r);background:var(--bg3);border:1px solid var(--bd);color:var(--tx3);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">🗑 Effacer '+absYear()+'</button>';
       addPeriod+='</div>';
 
       // Stats
@@ -12341,7 +12359,7 @@ function renderAbsences(){
       if(nbJours>0){
         statsHtml='<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:var(--r2);padding:10px 16px;margin-bottom:20px;display:flex;align-items:center;gap:12px">';
         statsHtml+='<span style="font-size:28px;font-weight:900;color:#EF4444">'+nbJours+'</span>';
-        statsHtml+='<div><div style="font-size:12px;font-weight:700;color:#C8202F">jour(s) de congé planifié(s)</div>';
+        statsHtml+='<div><div style="font-size:12px;font-weight:700;color:#C8202F">jour(s) de congé en '+absYear()+'</div>';
         statsHtml+='<div style="font-size:11px;color:#8EA3A4">Valable sur toutes les affaires • Visible dans le Planning Réunion</div></div>';
         statsHtml+='</div>';
       }
@@ -12353,7 +12371,7 @@ function renderAbsences(){
       legend+='<span><span style="display:inline-block;width:12px;height:12px;background:#FEF08A;border-radius:2px;border:1px solid #C9A33A;vertical-align:middle;margin-right:4px"></span>Aujourd\'hui</span>';
       legend+='</div>';
 
-      bodyHtml=ptabs+statsHtml+addPeriod+legend+buildCongesCalendar(selP);
+      bodyHtml=ptabs+statsHtml+addPeriod+absYearBar()+legend+buildCongesCalendar(selP);
     }
   } else if(absTab==='formation'||absTab==='absence'){
     bodyHtml=_renderAbsDayTabBody(absTab,allNames,_gp,selP);
@@ -15240,6 +15258,8 @@ function _m2GoTab(){try{switchTab('modifications');if(window.PetroNav)PetroNav.r
   '.mdv-acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}',
   '.mdv-why{color:var(--mrd);font-size:12px}',
   '.mdv-frm{background:var(--mbg2);border:1px solid var(--mbd);border-radius:10px;padding:10px 12px;margin:4px 0 8px 36px;display:grid;gap:8px}',
+  '.mdv-cmt{margin-top:5px;padding:6px 10px;background:var(--mbg2);border-left:3px solid var(--mac);border-radius:0 8px 8px 0;font-size:13px;color:var(--mtx);white-space:pre-wrap;overflow-wrap:anywhere}',
+  '.mdv-frm textarea{resize:vertical;min-height:56px;font-family:inherit}',
   '.mdv-frm label{font-size:11.5px;font-weight:700;color:var(--mtx2);display:block;margin-bottom:2px}',
   '.mdv-frm input[type=text],.mdv-frm input[type=number],.mdv-frm textarea,.mdv-frm select{width:100%;box-sizing:border-box;padding:6px 9px;border:1px solid var(--mbd2);border-radius:7px;background:#fff}',
   '.mdv-frm .row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.mdv-frm .row>div{flex:1;min-width:140px}',
@@ -15465,6 +15485,9 @@ function _mdvDetHtml(G,ed){
   return h+'</div>';
 }
 function _mdvVerOf(d,id){return (d.versions||[]).find(function(v){return v.id===id;})||null;}
+// (22/12/2026, demande de l'utilisateur) commentaire laissé en mettant « ✓ Fait » : sur la modification ET dans l'email
+function _mdvCmtHtml(c,by){return c?'<div class="mdv-cmt">💬 '+esc2(c)+(by?' <span class="mdv-hint">— '+esc2(_mdvFirst(by))+'</span>':'')+'</div>':'';}
+function _mdvReadC(){return String((document.getElementById('mdv-fc')||{}).value||'').trim().slice(0,1500);}
 function _mdvDocLine(G,x,ed){
   var d=x.doc,m=x.m,st=_mdvDSt(m),l=_modsLatest(d),w=_mdvWhoOf(m),me=_modsMe(),dep=m.dep||null;
   var mine=(st==='todo'&&w&&_mdvLow(w.email)===me)||(st==='aval'&&_m2CanValDoc(d)),mj=_mdvE(m.id),hh=_mdvLineH('modId',m.id);
@@ -15478,13 +15501,13 @@ function _mdvDocLine(G,x,ed){
       +(dep&&dep.same?'même version <span class="mdv-ver">'+esc2(_modsVerLbl(dep.nv))+'</span>':(l?'<span class="mdv-old">'+esc2(_modsVerLbl(l.version))+'</span> → ':'')+'<span class="mdv-ver">'+esc2(_modsVerLbl(dep&&dep.nv))+'</span>')
       +(fs.length?' · '+fs.map(function(f){return f.path?_modsFileA(f.path,f.name):esc2(f.name);}).join(' '):' · sans fichier')+_mdvHTag(hh)
       +' — <b style="color:var(--mam)">à valider (ELS Projet'+(_modsPhOf(d)==='AUTOMATISME'?' ou Automatisme':'')+')</b>'
-      +(dep&&dep.mailAt?' · <span class="mdv-hint">✉ email préparé le '+_mdvFd(dep.mailAt)+'</span>':'');
+      +(dep&&dep.mailAt?' · <span class="mdv-hint">✉ email préparé le '+_mdvFd(dep.mailAt)+'</span>':'')+_mdvCmtHtml(dep&&dep.c,dep&&dep.byName);
   }else{
     var v=m.verId?_mdvVerOf(d,m.verId):null,vl=dep?dep.nv:(v?v.version:'');
     h+=(vl?'<span class="mdv-ver">'+esc2(_modsVerLbl(vl))+'</span>'+(dep&&dep.same||m.noNewVer?' (même version)':''):'')
       +(dep&&(dep.files||[]).length?' · '+dep.files.map(function(f){return f.path?_modsFileA(f.path,f.name):esc2(f.name);}).join(' '):'')
       +((dep&&dep.byName)||m.doneBy?' · fait par '+esc2(_mdvFirst((dep&&dep.byName)||m.doneBy))+(dep&&dep.at?' le '+_mdvFd(dep.at):m.doneAt?' le '+_mdvFd(m.doneAt):''):'')
-      +_mdvHTag(hh)+(m.valByName?' · ✓ validé par '+esc2(_mdvFirst(m.valByName))+(m.valAt?' le '+_mdvFd(m.valAt):''):' · ✓ fait');
+      +_mdvHTag(hh)+(m.valByName?' · ✓ validé par '+esc2(_mdvFirst(m.valByName))+(m.valAt?' le '+_mdvFd(m.valAt):''):' · ✓ fait')+_mdvCmtHtml(dep&&dep.c,dep&&dep.byName);
   }
   h+='</div></div><div class="mdv-acts">';
   if(st==='todo'&&ed)h+='<button type="button" class="mdv-b sm'+(w&&_mdvLow(w.email)===me?' ok':'')+'" data-a="ddone" data-v="'+mj+'">✓ Fait</button><button type="button" class="mdv-b sm gh" data-a="drm" data-v="'+mj+'" title="Retirer de la modification" aria-label="Retirer de la modification">✕</button>';
@@ -15507,6 +15530,7 @@ function _mdvDoneForm(d,m){
     +'<div><label for="mdv-ff">Fichier (facultatif)</label><input type="file" id="mdv-ff" multiple></div>'
     +'<div style="max-width:150px"><label for="mdv-fh">⏱ Temps passé (h) *</label><input type="number" id="mdv-fh" min="0" step="0.25" placeholder="Ex. : 2,5"></div></div>'
     +'<div class="mdv-hint" id="mdv-fvh">'+_mdvVerHint(d,pre)+'</div>'
+    +'<div><label for="mdv-fc">💬 Commentaire (facultatif) — visible sur la modification et dans l’email</label><textarea id="mdv-fc" rows="2" maxlength="1500" placeholder="Ex. : folio 12 modifié, repère P-105 ajouté"></textarea></div>'
     +(to.length?'<label class="ck"><input type="checkbox" id="mdv-fmail" checked> ✉ Préparer l’email de validation pour '+esc2(to.map(function(t){return t.nom;}).join(', '))+'</label>'
       :'<div class="mdv-hint">Aucune personne « ELS Projet » avec un email dans les infos de l’affaire : pas d’email de validation.</div>')
     +'<div class="row"><span class="mdv-err" id="mdv-ferr"></span><button type="button" class="mdv-b sm mdv-ml" data-a="cancel">Annuler</button><button type="button" class="mdv-b sm ok" data-a="ddoneok" data-v="'+_mdvE(m.id)+'">✓ Fait — envoyer en validation</button></div></div>';
@@ -15522,13 +15546,14 @@ function _mdvChLine(G,c,ed){
   var me=_modsMe(),mine=c.st!=='ok'&&c.who&&_mdvLow(c.who.email)===me,cj=_mdvE(c.id),hh=_mdvLineH('chId',c.id);
   var h='<div class="mdv-ln'+(mine?' mine':'')+'"><div class="mdv-ck '+(c.st==='ok'?'ok':'')+'">'+(c.st==='ok'?'✓':'')+'</div><div style="min-width:0"><div class="nm">'+esc2(c.t)+(c.loc?' <span class="mdv-ph" style="background:#F8F2E4;color:#85621A">'+esc2(c.loc)+'</span>':'')+'</div><div class="in">';
   if(c.st!=='ok')h+=c.who?'À faire par <b>'+esc2(_mdvFirst(c.who.nom||_mdvName(c.who.email)))+'</b>':'À faire';
-  else h+='Fait par '+esc2(_mdvFirst(c.dBy||''))+(c.dAt?' le '+_mdvFd(c.dAt):'')+_mdvHTag(hh)+((c.photos||[]).length?' · 📷 '+c.photos.map(function(f,i){return f.path?_modsFileA(f.path,'photo '+(i+1)):'';}).join(' '):'')+(c.c?' · 💬 '+esc2(c.c):'');
+  else h+='Fait par '+esc2(_mdvFirst(c.dBy||''))+(c.dAt?' le '+_mdvFd(c.dAt):'')+_mdvHTag(hh)+((c.photos||[]).length?' · 📷 '+c.photos.map(function(f,i){return f.path?_modsFileA(f.path,'photo '+(i+1)):'';}).join(' '):'')+_mdvCmtHtml(c.c,c.dBy);
   h+='</div></div><div class="mdv-acts">';
   if(c.st!=='ok'&&ed)h+='<button type="button" class="mdv-b sm'+(mine?' ok':'')+'" data-a="cdone" data-v="'+cj+'">✓ Fait</button><button type="button" class="mdv-b sm gh" data-a="crm" data-v="'+cj+'" title="Retirer" aria-label="Retirer ce travail">✕</button>';
   else if(c.st==='ok'&&ed&&_mdvLow(c.dByEmail)===me&&_mdvSt(G)!=='done')h+='<button type="button" class="mdv-b sm gh" data-a="cundo" data-v="'+cj+'" title="Remettre à faire" aria-label="Remettre à faire">↺</button>';
   h+='</div></div>';
-  if(MDV.form&&MDV.form.k==='cdone'&&MDV.form.id===c.id)h+='<div class="mdv-frm"><div class="row"><div><label for="mdv-fph">📷 Photos (facultatif)</label><input type="file" id="mdv-fph" accept="image/*" capture="environment" multiple></div><div><label for="mdv-fc">Commentaire (facultatif)</label><input type="text" id="mdv-fc" placeholder="Ex. : câble repéré TC-105"></div>'
+  if(MDV.form&&MDV.form.k==='cdone'&&MDV.form.id===c.id)h+='<div class="mdv-frm"><div class="row"><div><label for="mdv-fph">📷 Photos (facultatif)</label><input type="file" id="mdv-fph" accept="image/*" capture="environment" multiple></div>'
     +'<div style="max-width:150px"><label for="mdv-fh">⏱ Temps passé (h) *</label><input type="number" id="mdv-fh" min="0" step="0.25" placeholder="Ex. : 2,5"></div></div>'
+    +'<div><label for="mdv-fc">💬 Commentaire (facultatif) — visible sur la modification et dans les prochains emails</label><textarea id="mdv-fc" rows="2" maxlength="1500" placeholder="Ex. : câble repéré TC-105"></textarea></div>'
     +'<div class="row"><span class="mdv-err" id="mdv-ferr"></span><button type="button" class="mdv-b sm mdv-ml" data-a="cancel">Annuler</button><button type="button" class="mdv-b sm ok" data-a="cdoneok" data-v="'+cj+'">✓ C’est fait</button></div></div>';
   return h;
 }
@@ -15783,7 +15808,7 @@ async function _mdvCreate(){
 }
 async function _mdvDocDone(mid){
   var it=_mdvItem(mid);if(!it||!_modsCanEdit())return;
-  var d=it.doc,m=it.m,l=_modsLatest(d),nv=String((document.getElementById('mdv-fv')||{}).value||'').trim(),h=_mdvReadH();
+  var d=it.doc,m=it.m,l=_modsLatest(d),nv=String((document.getElementById('mdv-fv')||{}).value||'').trim(),h=_mdvReadH(),cm=_mdvReadC();
   var fi=document.getElementById('mdv-ff'),files=fi?[].slice.call(fi.files||[]):[],mb=document.getElementById('mdv-fmail'),mail=!!(mb&&mb.checked);
   if(!nv){_mdvErr(null,'Indiquez la version du document (la même que l’actuelle si elle ne change pas).');return;}
   if(h===null){_mdvErr(null,'Indiquez le temps passé (en heures).');var fh=document.getElementById('mdv-fh');if(fh)fh.focus();return;}
@@ -15797,10 +15822,10 @@ async function _mdvDocDone(mid){
   it=_mdvItem(mid);if(!it){alert('Cette ligne a été supprimée entre-temps.');return;}m=it.m;
   var oldDep=(m.dep&&m.dep.files||[]).map(function(f){return f.path;}).filter(Boolean);
   if(oldDep.length&&typeof supa!=='undefined'&&supa){try{supa.storage.from(BUCKET).remove(oldDep);}catch(x){}}
-  m.st='done';m.dep={nv:same?l.version:nv,same:same,files:ok.map(function(u){return {path:u.path,name:u.name};}),byEmail:_modsMe(),byName:_modsMyName(),at:Date.now(),c:''};
+  m.st='done';m.dep={nv:same?l.version:nv,same:same,files:ok.map(function(u){return {path:u.path,name:u.name};}),byEmail:_modsMe(),byName:_modsMyName(),at:Date.now(),c:cm};
   delete m.reason;
   if(h>0)_autHrsAdd({grp:_modsGrp(m),h:h,src:'modif',svc:_m2SvcOfEmail(_modsMe()),c:'Document '+d.nom,d:_m2Iso(),modId:m.id});
-  _m2AddHist(_modsGrp(m),'a fait '+d.nom+' '+_modsVerLbl(m.dep.nv)+(same?' (même indice)':'')+' — à valider',{x:_modsFmtH(h)});
+  _m2AddHist(_modsGrp(m),'a fait '+d.nom+' '+_modsVerLbl(m.dep.nv)+(same?' (même indice)':'')+' — à valider',{x:_modsFmtH(h)+(cm?' · '+cm:'')});
   MDV.form=null;saveNow();renderModificationsTab();
   if(mail)await _mdvMailVal(_modsGrp(m),[m.id],files.length&&ok.length===files.length?files:null);
   else _modsToast('✓ '+esc2(d.nom)+' fait : il part en validation (ELS Projet).',5000);
@@ -15868,7 +15893,7 @@ function _mdvRedo(mid){
 }
 async function _mdvChDone(cid){
   var c=_mdvChOf(cid);if(!c||!_modsCanEdit())return;
-  var h=_mdvReadH(),fi=document.getElementById('mdv-fph'),files=fi?[].slice.call(fi.files||[]):[],cm=String((document.getElementById('mdv-fc')||{}).value||'').trim();
+  var h=_mdvReadH(),fi=document.getElementById('mdv-fph'),files=fi?[].slice.call(fi.files||[]):[],cm=_mdvReadC();
   if(h===null){_mdvErr(null,'Indiquez le temps passé (en heures).');var fh=document.getElementById('mdv-fh');if(fh)fh.focus();return;}
   var aff=STORE.current,up=[],key=cid+'_'+Date.now().toString(36);
   if(files.length){_mdvBusyBtns(true);_mdvErr(null,'Envoi des photos…');for(var i=0;i<files.length;i++)up.push(await _modsUploadP(files[i],'chantier_'+c.grp,key+'_'+i));_mdvBusyBtns(false);_mdvErr(null,'');}
@@ -15879,7 +15904,7 @@ async function _mdvChDone(cid){
   if(c.virt){delete c.virt;c.at=c.at||Date.now();_mdvCh().push(c);}
   c.st='ok';c.dBy=_modsMyName();c.dByEmail=_modsMe();c.dAt=Date.now();c.c=cm;c.photos=ok.map(function(u){return {path:u.path,name:u.name};});c._modAt=Date.now();
   if(h>0)_autHrsAdd({grp:c.grp,h:h,src:'modif',svc:'chantier',c:'Chantier : '+c.t,d:_m2Iso(),chId:c.id});
-  _m2AddHist(c.grp,'a fait « '+c.t+' »',{x:_modsFmtH(h)});
+  _m2AddHist(c.grp,'a fait « '+c.t+' »',{x:_modsFmtH(h)+(cm?' · '+cm:'')});
   var fin=_mdvFinishMsg(c.grp);
   MDV.form=null;saveNow();renderModificationsTab();
   _modsToast('✓ « '+esc2(c.t)+' » fait.'+(fin?'<br>'+fin:''),5000);
@@ -16012,6 +16037,7 @@ async function _mdvMailNew(g,to,localFiles){
   saveNow();if(!_modsBusy())renderModificationsTab();
   _modsDoneToast(r,to.length,att.msgs,'👉 Pour joindre le mail du client : dans Outlook, glissez-le dans ce brouillon.');
 }
+function _mdvChCmt(c){return c.t+(c.loc?' ('+c.loc+')':'')+' : '+c.c+(c.dBy?' — '+c.dBy:'');}
 async function _mdvMailVal(g,only,localFiles){
   var G=_mdvFind(g);if(!G)return;
   var it=G.docs.filter(function(x){return _mdvDSt(x.m)==='aval'&&(!only||only.indexOf(x.m.id)>=0);});
@@ -16024,8 +16050,12 @@ async function _mdvMailVal(g,only,localFiles){
   var lines=[att.files.length?(att.files.length>1?'Les documents sont joints à ce message.':'Le document est joint à ce message.'):''].filter(Boolean);att.msgs.forEach(function(x){lines.push(x);});
   lines.push(_mdvLinkLine(G,'Merci de valider (ou de renvoyer « à reprendre ») sur Pétrosphère'));
   var docs=it.map(function(x){var l=_modsLatest(x.doc),dp=x.m.dep;return '• '+x.doc.nom+' : '+(dp.same?'même version '+_modsVerLbl(dp.nv):(l?_modsVerLbl(l.version)+' → ':'')+_modsVerLbl(dp.nv))+((dp.files||[]).length?'':' (sans fichier)');}).join('\n');
+  var rows=[['Affaire',A.txt],['Modification',G.ref+' — '+G.t,1],['Documents à valider',docs,1],['Fait par',_modsMyName()]];
+  var cd=it.filter(function(x){return x.m.dep.c;}),cc=G.ch.filter(function(c){return c.st==='ok'&&c.c;});
+  if(cd.length)rows.push([cd.length>1?'Commentaires':'Commentaire',cd.map(function(x){return (it.length>1?x.doc.nom+' : ':'')+x.m.dep.c;}).join('\n')]);
+  if(cc.length)rows.push([cc.length>1?'Commentaires du chantier':'Commentaire du chantier',cc.map(_mdvChCmt).join('\n')]);
   var r=await _modsMakeEml({to:to,subject:'['+A.num+'] '+G.ref+' faite — à valider : '+G.t,intro:'La modification « '+G.ref+' — '+G.t+' » est faite sur l’affaire '+A.txt+'.',
-    rows:[['Affaire',A.txt],['Modification',G.ref+' — '+G.t,1],['Documents à valider',docs,1],['Fait par',_modsMyName()]],lines:lines,files:att.files,fn:A.num+' - '+G.ref+' a valider - '+G.t});
+    rows:rows,lines:lines,files:att.files,fn:A.num+' - '+G.ref+' a valider - '+G.t});
   var now=Date.now();it.forEach(function(x){x.m.dep.mailAt=now;x.m.dep.mailBy=_modsMyName();});
   _m2AddHist(g,'a préparé l’email « à valider »',{x:to.map(function(w){return w.nom||w.email;}).join(', ')});
   saveNow();if(!_modsBusy())renderModificationsTab();
@@ -16047,8 +16077,8 @@ async function _mdvMailInfo(){
   if(!to.length){alert('Cochez au moins une personne.');return;}
   _mdvCloseModal();_modsToast('⏳ Préparation de l’email…');
   var A=_modsAffTxt(),todo=[],done=[];
-  G.docs.forEach(function(x){var s=_mdvDSt(x.m),w=_mdvWhoOf(x.m);if(s==='ok')done.push('• '+x.doc.nom+' ✓');else if(s==='aval')done.push('• '+x.doc.nom+' (fait, à valider)');else todo.push('• '+x.doc.nom+(w?' — '+w.nom:''));});
-  G.ch.forEach(function(c){if(c.st==='ok')done.push('• '+c.t+' ✓');else todo.push(_mdvChTxt(c));});
+  G.docs.forEach(function(x){var s=_mdvDSt(x.m),w=_mdvWhoOf(x.m);var cx=x.m.dep&&x.m.dep.c?' — 💬 '+x.m.dep.c:'';if(s==='ok')done.push('• '+x.doc.nom+' ✓'+cx);else if(s==='aval')done.push('• '+x.doc.nom+' (fait, à valider)'+cx);else todo.push('• '+x.doc.nom+(w?' — '+w.nom:''));});
+  G.ch.forEach(function(c){if(c.st==='ok')done.push('• '+c.t+' ✓'+(c.c?' — 💬 '+c.c:''));else todo.push(_mdvChTxt(c));});
   var rows=[['Affaire',A.txt],['Modification',G.ref+' — '+G.t,1]];if(G.detail)rows.push(['Détail',G.detail]);
   rows.push(['Reste à faire',todo.length?todo.join('\n'):'Rien'],['Déjà fait',done.length?done.join('\n'):'Rien pour l’instant']);
   var att=await _modsGetAttachments(null,G.files||[]);var lines=[];att.msgs.forEach(function(x){lines.push(x);});
@@ -22863,7 +22893,7 @@ function fhWeekPersons(wk){
   // semaine précédente (feuilles en retard) : les semaines déjà passées
   // gardent leur liste, pour ne pas ajouter de lignes vides dans les
   // anciens documents imprimés/téléchargés.
-  var _curWkP=(TODAY&&TODAY.w)||0;
+  var _curWkP=curWkN();
   if(+wk>=_curWkP-1){
     Object.keys(_gpChantier).forEach(function(nm){
       if(!nm||_delP[nm]||names[nm])return;
@@ -23427,7 +23457,7 @@ function fhImprimer(){
   var nm=document.getElementById('fc-nm')?document.getElementById('fc-nm').value:'';
   if(nm&&nm.trim()){fhPrintFiche(nm);return;}
   // Aucune personne choisie : imprimer toutes les personnes de la semaine affichée
-  var wk=window._fhWeekView||(TODAY?TODAY.w:1);
+  var wk=window._fhWeekView||(curWkN());
   fhGenerateWeekHTML(wk,function(html){
     var win=window.open('','_blank','width=900,height=700,scrollbars=yes');
     if(!win){alert('Veuillez autoriser les popups pour ce fichier dans votre navigateur.');return;}
@@ -23456,7 +23486,7 @@ function fhTelecharger(){
   }
   // Aucune personne choisie : télécharger toutes les personnes de la semaine
   // affichée en un seul document, une feuille par personne à la suite.
-  var wk=window._fhWeekView||(TODAY?TODAY.w:1);
+  var wk=window._fhWeekView||(curWkN());
   fhGenerateWeekHTML(wk,function(html){
     var date=new Date().toISOString().slice(0,10);
     var blob=new Blob([html],{type:'text/html;charset=utf-8'});
@@ -23741,7 +23771,7 @@ function saveRappelsEmails(){
 }
 
 function getNextWeekRappels(){
-  var curWk=(TODAY?TODAY.w:1);
+  var curWk=(curWkN());
   var nextWk=curWk+1;
   var fmt=function(d){return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'long'});};
   var results=[];
@@ -23774,7 +23804,7 @@ function getNextWeekRappels(){
 }
 function loadRappelsPreview(){
   var preview=document.getElementById('rm-preview');if(!preview)return;
-  var nextWk=(TODAY?TODAY.w:1)+1;
+  var nextWk=(curWkN())+1;
   var rappels=getNextWeekRappels();
   var dLun=weekDayToDate(nextWk,0);
   var dVen=weekDayToDate(nextWk,4);
@@ -23799,7 +23829,7 @@ function sendRappelsManuellement(){
   var rappels=getNextWeekRappels();
   var emails=(STORE.settings&&STORE.settings.rappelEmails)||'';
   if(!emails.trim()){alert('Renseignez les emails de l\u2019\u00e9quipe d\u2019abord.');return;}
-  var nextWk=(TODAY?TODAY.w:1)+1;
+  var nextWk=(curWkN())+1;
   var emailList=emails.split('\n').map(function(e2){return e2.trim();}).filter(Boolean);
   var payload={emails:emailList,semaine:nextWk,rappels:rappels,forceEnvoi:true};
   var btn=document.getElementById('rm-send-btn');
@@ -23831,7 +23861,7 @@ function checkAndSendMondayRappel(){
   if(!emails.trim())return;
   var rappels=getNextWeekRappels();
   if(!rappels.length)return;
-  var nextWk=(TODAY?TODAY.w:1)+1;
+  var nextWk=(curWkN())+1;
   var emailList=emails.split('\n').map(function(e2){return e2.trim();}).filter(Boolean);
   var payload={emails:emailList,semaine:nextWk,rappels:rappels,forceEnvoi:false};
   var _fnUrl=SUPA_URL+'/functions/v1/send-rappels';
@@ -25112,7 +25142,7 @@ function renderCharges(){
   }).join('');
 
   // Count overloaded persons this week
-  const cw=TODAY?TODAY.w:0;
+  const cw=curWkN();
   const overNow=sorted.filter(ps=>{const cmap=chargeMap(ps.name);const pct=(cmap[cw]||0)/(SEL_REF||35)*100;return cw&&pct>=100;});
   const critNow=overNow.filter(ps=>{const cmap=chargeMap(ps.name);return (cmap[cw]||0)/(SEL_REF||35)*100>=120;});
 
@@ -26250,7 +26280,7 @@ function renderHeures(){
     const ens=gl.map(g=>`<div class="hr-grp"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><b style="font-size:13.5px;color:#0F2A2C;flex-shrink:0">${escHtml(g.name)}</b><span style="flex:1;height:6px;border-radius:3px;background:#EAF2F2;overflow:hidden"><span style="display:block;height:100%;width:${Math.round(g.h*100/maxG)}%;background:${col}"></span></span><b style="font-size:13.5px;flex-shrink:0">${r1(g.h)} h</b></div>
         ${g.items.map(a=>`<div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:#3F5B5C;padding:3px 0 3px 12px;border-left:2px solid #EAF2F2"><span style="display:flex;align-items:center;gap:6px;min-width:0">${dot(a.ph)}<span>${escHtml(a.lb)}${a.task?` <span style="color:#7C9394">› ${escHtml(a.task)}</span>`:''}</span></span><b style="flex-shrink:0;color:#0F2A2C">${r1(a.h)} h</b></div>`).join('')}</div>`).join('');
     const wks=Object.keys(ps.wk).map(Number).sort((a,b)=>a-b),maxW=Math.max.apply(null,wks.map(w=>ps.wk[w]).concat([1]));
-    const wkHtml=wks.map(w=>{const d=wkD(w);return `<div style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#3F5B5C"><span style="width:92px;flex-shrink:0"><b style="color:#0F2A2C">S${isoWeekOf(w)}</b> <span style="color:#7C9394">${d?fmt(d):''}</span></span><span style="flex:1;height:8px;border-radius:4px;background:#EAF2F2;overflow:hidden"><span style="display:block;height:100%;width:${Math.round(ps.wk[w]*100/maxW)}%;background:${col};opacity:.75"></span></span><b style="width:52px;text-align:right;color:#0F2A2C">${r1(ps.wk[w])} h</b></div>`;}).join('');
+    const wkHtml=wks.map(w=>{const d=wkD(w);return `<div style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#3F5B5C"><span style="width:118px;flex-shrink:0"><b style="color:#0F2A2C">${isoLbl(w)}</b> <span style="color:#7C9394">${d?fmt(d):''}</span></span><span style="flex:1;height:8px;border-radius:4px;background:#EAF2F2;overflow:hidden"><span style="display:block;height:100%;width:${Math.round(ps.wk[w]*100/maxW)}%;background:${col};opacity:.75"></span></span><b style="width:52px;text-align:right;color:#0F2A2C">${r1(ps.wk[w])} h</b></div>`;}).join('');
     return `<div class="hr-card hr-open" data-hr="${escHtml(ps.name)}">${head}
       <div class="hr-detail">
         <div><div class="hr-sub">PAR SOUS-ENSEMBLE ET SOUS-PHASE</div>${ens||'<div style="font-size:12px;color:#7C9394">Aucune heure</div>'}</div>
@@ -26264,7 +26294,7 @@ function renderHeures(){
   if(!window._hrSort){try{window._hrSort=localStorage.getItem('hr_sort')||'nom';}catch(e){window._hrSort='nom';}}
   const byName=window._hrSort!=='h';
   const tyOf=ps=>{const t=[...ps.ents][0]||((gp[ps.name]||{}).type)||'';return HRG.some(g=>g[0]===t)?t:'';};
-  const wkSpan=ps=>{const w=Object.keys(ps.wk).map(Number).sort((a,b)=>a-b);if(!w.length)return '';const a=isoWeekOf(w[0]),b=isoWeekOf(w[w.length-1]);return (a===b?'S'+a:'S'+a+' → S'+b)+' · '+w.length+' sem.';};
+  const wkSpan=ps=>{const w=Object.keys(ps.wk).map(Number).sort((a,b)=>a-b);if(!w.length)return '';const a=isoLbl(w[0]),b=isoLbl(w[w.length-1]);return (a===b?a:a+' → '+b)+' · '+w.length+' sem.';};
   const maxT=Math.max.apply(null,sorted.map(p=>p.total).concat([1]));
   const rowHtml=ps=>{
     const ty=tyOf(ps),col=(TYC[ty]||['','#3F5B5C'])[1];
@@ -26407,7 +26437,7 @@ function getSkP(grp){
 }
 function timePct(sMin,sMax){
   if(!sMin||!sMax||sMax<=sMin)return 0;
-  const cw=TODAY?TODAY.w:1;
+  const cw=curWkN();
   return Math.min(100,Math.max(0,(cw-sMin)/(sMax-sMin)*100));
 }
 function workPct(actList){
@@ -26457,7 +26487,7 @@ function renderSkids(){
   const allSkids=[...skidSet].sort((a,b)=>parseInt(a.split(' ')[1])-parseInt(b.split(' ')[1]));
 
   if(!p.skBuds)p.skBuds={};
-  const cw=TODAY?TODAY.w:1;
+  const cw=curWkN();
   const projBud=_chantierBudget(p),projUsed=totalUsed();
   const projHP=projBud?Math.min(100,projUsed/projBud*100):0;
   const projSmin=allA.length?Math.min(...allA.map(a=>a.s)):1;
@@ -26857,7 +26887,7 @@ autre@exemple.fr" style="width:100%;border:1px solid var(--bd);border-radius:var
 <div id="petro-qr-shell" style="display:none;position:fixed;inset:0;z-index:8000;background:#F3F7F7;flex-direction:column;overflow:hidden;font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif">
   <div style="padding:10px 16px;background:#fff;border-bottom:1px solid #DCE7E7;display:flex;align-items:center;gap:12px;flex-shrink:0">
     <button onclick="petroHubBackToHub()" style="background:#F3F7F7;color:#0F2A2C;border:1px solid #DCE7E7;border-radius:9px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">← Retour</button>
-    <span style="color:#0F2A2C;font-size:13px;font-weight:700">QR Code — Feuilles d’heure</span>
+    <span style="color:#0F2A2C;font-size:13px;font-weight:700">QR Codes</span>
   </div>
   <div id="petro-qr-content" style="flex:1;min-height:0;overflow:auto;padding:24px 16px"></div>
 </div>
@@ -26959,7 +26989,9 @@ window.QRFeuille=(function(){
     if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(function(k){return JSON.stringify(k)+':'+stable(v[k]);}).join(',')+'}';
     return JSON.stringify(v===undefined?null:v);
   }
-  function qrUrl(){return location.origin+location.pathname+'?qr=1';}
+  function qrUrl(k){return location.origin+location.pathname+(k==='pres'?'?qr=2':'?qr=1');}
+  // (22/12/2026) 2e QR code « Présence » : ?qr=2 (voir « 3) PRÉSENCE » plus bas)
+  var PRES=window._QR_TOKEN==='2';
 
   // ── Contrôles avant envoi / validation ─────────────────────────────
   function check(ctx){
@@ -27118,7 +27150,7 @@ window.QRFeuille=(function(){
   // mardi (feuille en retard). Le serveur revérifie de son côté.
   function reqWeeks(){var now=new Date(),w0=_weekOfDate(now),dow=now.getDay(),ws=[w0];if(dow===1||dow===2)ws.push(w0-1);return ws.filter(function(w){return w>=1;});}
   async function startPublic(){
-    try{document.title='Feuille d’heure';}catch(x){}
+    try{document.title=PRES?'Présence':'Feuille d’heure';}catch(x){}
     ['login-screen','petro-hub-screen','app-shell'].forEach(function(i){var e=document.getElementById(i);if(e)e.style.display='none';});
     var el=pubEl();if(!el)return;
     el.style.display='block';
@@ -27130,7 +27162,7 @@ window.QRFeuille=(function(){
   function loginScreen(err){
     P=null;ctxs.pub=null;
     pubEl().innerHTML='<div class="qrf"><div class="qrf-wrap">'
-      +'<div class="qrf-hero"><div style="font-size:12px;font-weight:800;opacity:.85;letter-spacing:.6px">FEUILLE D’HEURE</div><div class="wk">Connexion</div><div class="sub">Avec l’identifiant et le mot de passe donnés par votre chef de chantier.</div></div>'
+      +'<div class="qrf-hero"><div style="font-size:12px;font-weight:800;opacity:.85;letter-spacing:.6px">'+(PRES?'PRÉSENCE — ARRIVÉE / DÉPART':'FEUILLE D’HEURE')+'</div><div class="wk">Connexion</div><div class="sub">Avec l’identifiant et le mot de passe donnés par votre chef de chantier.</div></div>'
       +(err?'<div class="qrf-err">'+esc(err)+'</div>':'')
       +'<form class="qrf-card" autocomplete="off" onsubmit="event.preventDefault();QRFeuille._pubLogin();">'
       // autocomplete="off" / "one-time-code" : le navigateur ne propose pas
@@ -27156,6 +27188,7 @@ window.QRFeuille=(function(){
       :'Identifiant ou mot de passe incorrect.');
   }
   async function loadMe(s){
+    if(PRES)return presMe();
     msg('⏳','Chargement…','');
     var r;try{r=await window.supa.rpc('qr_me',{p_session:s,p_weeks:reqWeeks()});}catch(e){r={error:e};}
     if(!r||r.error){msg('⚠️','Service indisponible','Le formulaire ne peut pas être chargé pour le moment.','<button type="button" class="qrf-btn" style="margin-top:20px" onclick="QRFeuille.startPublic()">Réessayer</button>');return;}
@@ -27369,7 +27402,7 @@ window.QRFeuille=(function(){
   // Fin de connexion côté serveur aussi (sans attendre la réponse : la
   // requête Supabase ne part qu'avec .then, d'où le .then vide).
   function endSession(){var s=getSess();setSess('');if(s){try{window.supa.rpc('qr_logout',{p_session:s}).then(function(){},function(){});}catch(x){}}}
-  async function _pubEnd(){try{await flushDraft();}catch(x){}endSession();P=null;ctxs.pub=null;msg('👋','À bientôt','Vous êtes déconnecté(e). Scannez à nouveau le QR code pour remplir une autre feuille.');}
+  async function _pubEnd(){try{await flushDraft();}catch(x){}endSession();P=null;ctxs.pub=null;msg('👋','À bientôt','Vous êtes déconnecté(e). Scannez à nouveau le QR code pour '+(PRES?'pointer':'remplir une autre feuille')+'.');}
   async function _pubLogout(){
     if(!confirm('Se déconnecter de ce téléphone ?'))return;
     try{await flushDraft();}catch(x){} // ce qui vient d'être tapé est enregistré avant de partir
@@ -27430,7 +27463,7 @@ window.QRFeuille=(function(){
   // suivante) par n'importe quel navigateur du personnel ouvert sur le
   // site, une fois les données du serveur chargées. On n'écrit que si la
   // liste a vraiment changé par rapport à celle déjà en ligne.
-  function pubWeeks(){var w=(TODAY&&TODAY.w)||1;return [w-1,w,w+1].filter(function(x){return x>=1;});}
+  function pubWeeks(){var w=curWkN();return [w-1,w,w+1].filter(function(x){return x>=1;});}
   async function publish(force){
     if(PUB.busy||window._QR_TOKEN)return;
     if(!window.supa||!window._remoteLoaded||typeof STORE==='undefined'||!STORE||!STORE.projects)return;
@@ -27464,40 +27497,41 @@ window.QRFeuille=(function(){
     return loadLib._p;
   }
   function qrSvg(text){var g=window.qrcode(0,'M');g.addData(text);g.make();return g.createSvgTag({cellSize:8,margin:2,scalable:true});}
-  function fillQR(){loadLib().then(function(){document.querySelectorAll('.qrs-qr').forEach(function(b){b.innerHTML=qrSvg(qrUrl());});}).catch(function(e){document.querySelectorAll('.qrs-qr').forEach(function(b){b.style.aspectRatio='auto';b.innerHTML='<div class="qrf-err">'+esc(e.message)+'</div>';});});}
+  function fillQR(){loadLib().then(function(){document.querySelectorAll('.qrs-qr').forEach(function(b){b.innerHTML=qrSvg(qrUrl(b.getAttribute('data-k')));});}).catch(function(e){document.querySelectorAll('.qrs-qr').forEach(function(b){b.style.aspectRatio='auto';b.innerHTML='<div class="qrf-err">'+esc(e.message)+'</div>';});});}
 
   function render(cid){
     _cid=cid||_cid;
     draw();
-    if(canView()){loadSubs();loadAccounts();publish(false);}
+    if(canView()){loadSubs();loadAccounts();publish(false);if(S.tab==='pres')presLoad(true);}
   }
   function draw(){
     var el=document.getElementById(_cid);if(!el)return;
-    if(!canView()){el.innerHTML='<div class="qrf"><div class="qrf-card" style="max-width:520px;margin:40px auto;text-align:center;color:#5B7576">Vous n’avez pas accès à cet onglet (droit « QR Code feuille d’heure » dans Gestion des droits).</div></div>';return;}
+    if(!canView()){el.innerHTML='<div class="qrf"><div class="qrf-card" style="max-width:520px;margin:40px auto;text-align:center;color:#5B7576">Vous n’avez pas accès à cet onglet (droit « QR codes » dans Gestion des droits).</div></div>';return;}
     var np=S.subs?S.subs.filter(isPending).length:0;
     function tb(t,l){var on=S.tab===t;return '<button type="button" onclick="QRFeuille._tab('+q(t)+')" style="padding:10px 18px;border-radius:12px;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer;border:1.5px solid '+(on?'#0F2A2C':'#DCE7E7')+';background:'+(on?'#0F2A2C':'#fff')+';color:'+(on?'#fff':'#0F2A2C')+'">'+l+'</button>';}
     var h='<div class="qrf" style="max-width:1040px;margin:0 auto"><div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">'
-      +tb('qr','📱 QR code')+tb('ids','🔑 Gestion des ID')
+      +tb('qr','📱 QR codes')+tb('pres','🕒 Présence')+tb('ids','🔑 Gestion des ID')
       +tb('valid','✅ Validation'+(np?' <span style="background:#D4962A;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px">'+np+'</span>':''))+'</div>';
-    h+=(S.tab==='qr'?qrHtml():S.tab==='ids'?idsHtml():validHtml());
+    h+=(S.tab==='qr'?qrHtml():S.tab==='ids'?idsHtml():S.tab==='pres'?presHtml():validHtml());
     el.innerHTML=h+'</div>';
     if(S.tab==='qr')fillQR();
     if(S.tab==='ids'){var f=document.getElementById('qrs-idf');if(f&&A._focus){f.focus();try{f.setSelectionRange(f.value.length,f.value.length);}catch(x){}}A._focus=false;}
   }
-  function _tab(t){S.tab=t;draw();if(t==='valid')loadSubs();if(t==='ids')loadAccounts();if(t==='qr')publish(false);}
+  function _tab(t){S.tab=t;draw();if(t==='valid')loadSubs();if(t==='ids')loadAccounts();if(t==='qr')publish(false);if(t==='pres')presLoad(false);}
 
   // ── QR code unique ─────────────────────────────────────────────────
   function qrHtml(){
-    var w=(TODAY&&TODAY.w)||1,list=PUB.counts[w];
-    var h='<div class="qrs-grid"><div class="qrf-card" style="text-align:center">'
-      +'<div style="font-size:12px;font-weight:800;color:#5B7576;letter-spacing:.5px">LE QR CODE DU CHANTIER</div>'
-      +'<div style="font-size:14px;color:#5B7576;margin-top:4px;line-height:1.5">Le même pour toutes les semaines : imprimez-le une fois et affichez-le sur le chantier.</div>'
-      +'<div class="qrs-qr" style="margin:16px auto 12px;width:260px;max-width:100%;aspect-ratio:1/1"></div>'
-      +'<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button type="button" onclick="QRFeuille._print()" style="'+btnSt(true)+'">🖨 Imprimer</button><button type="button" onclick="QRFeuille._copy()" style="'+btnSt(false)+'">📋 Copier le lien</button></div>'
-      +'<div style="font-size:10px;color:#7C9394;margin-top:8px;word-break:break-all">'+esc(qrUrl())+'</div>'
-      +(location.protocol==='file:'?'<div class="qrf-err" style="margin-top:12px;text-align:left;font-size:12px">⚠️ Le site est ouvert depuis un fichier sur cet ordinateur : ce QR code ne marchera pas sur un téléphone. Ouvrez le site en ligne pour l’imprimer.</div>':'')
-      +'</div>';
-    h+='<div class="qrf-card"><div style="font-size:16px;font-weight:900">Comment ça marche</div>'
+    var w=curWkN(),list=PUB.counts[w];
+    var card=function(k,t,sub,col){return '<div class="qrf-card" style="text-align:center;border-top:6px solid '+col+'">'
+      +'<div style="font-size:20px;font-weight:900;color:'+col+'">'+t+'</div>'
+      +'<div style="font-size:13.5px;color:#5B7576;margin-top:4px;line-height:1.5">'+sub+'</div>'
+      +'<div class="qrs-qr" data-k="'+k+'" style="margin:16px auto 12px;width:230px;max-width:100%;aspect-ratio:1/1"></div>'
+      +'<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button type="button" onclick="QRFeuille._print('+q(k)+')" style="'+btnSt(true)+'">🖨 Imprimer</button><button type="button" onclick="QRFeuille._copy('+q(k)+')" style="'+btnSt(false)+'">📋 Copier le lien</button></div>'
+      +'<div style="font-size:10px;color:#7C9394;margin-top:8px;word-break:break-all">'+esc(qrUrl(k))+'</div></div>';};
+    var h=(location.protocol==='file:'?'<div class="qrf-err" style="font-size:12px">⚠️ Le site est ouvert depuis un fichier sur cet ordinateur : ces QR codes ne marcheront pas sur un téléphone. Ouvrez le site en ligne pour les imprimer.</div>':'')
+      +'<div class="qrs-grid">'+card('fh','📋 Feuille d’heure','Pour remplir sa semaine.','#0B3B3E')+card('pres','🕒 Présence','À scanner en arrivant et en repartant.','#9A3B33')+'</div>'
+      +'<div style="font-size:13px;color:#5B7576;margin:2px 0 14px;text-align:center">Mêmes identifiants et mots de passe pour les deux. Imprimez chaque QR code une fois : il sert toute l’année.</div>';
+    h+='<div class="qrf-card"><div style="font-size:16px;font-weight:900">Comment marche la feuille d’heure</div>'
       +'<ol style="font-size:13px;color:#45605F;line-height:1.7;margin:8px 0 14px;padding-left:18px">'
       +'<li>Chaque personne scanne le QR code et se connecte avec <b>son identifiant et son mot de passe</b> (onglet « Gestion des ID »). Rien n’est mémorisé : il faut se connecter à chaque scan, on peut donc utiliser le téléphone d’un collègue.</li>'
       +'<li>Elle arrive directement sur <b>sa</b> feuille de la semaine du jour (et de la semaine d’avant le lundi et le mardi, si elle est en retard).</li>'
@@ -27513,24 +27547,24 @@ window.QRFeuille=(function(){
       var noId=A.list?(list||[]).filter(function(n){return !acc[n];}):[];
       if(noId.length)h+='<div style="margin-top:10px;background:#FFFBEB;border:1px solid #FDE68A;color:#92400E;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.5">⚠️ Sans identifiant actif (ne peuvent pas se connecter) : <b>'+noId.map(esc).join(', ')+'</b>. <span onclick="QRFeuille._tab(\'ids\')" style="text-decoration:underline;cursor:pointer;font-weight:800">Gestion des ID →</span></div>';
     }
-    h+='<div style="margin-top:12px"><button type="button" onclick="QRFeuille._pubNow()" style="'+btnSt(false)+'">↻ Mettre à jour maintenant</button></div></div></div>';
+    h+='<div style="margin-top:12px"><button type="button" onclick="QRFeuille._pubNow()" style="'+btnSt(false)+'">↻ Mettre à jour maintenant</button></div></div>';
     return h;
   }
   function _pubNow(){PUB.at=null;draw();publish(true);}
-  function _print(){
+  function _print(k){var pr=k==='pres',cl=pr?'#9A3B33':'#0B3B3E';
     if(!window.qrcode){alert('Le QR code n’est pas encore prêt, réessayez dans un instant.');return;}
     var win=window.open('','_blank','width=820,height=1000');
     if(!win){alert('Autorisez les fenêtres pop-up pour ce site pour pouvoir imprimer.');return;}
-    win.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>QR code — Feuille d’heure</title>'
-      +'<style>body{font-family:Arial,sans-serif;text-align:center;padding:24px;color:#0F2A2C}h1{font-size:44px;margin:6px 0;color:#0F2A2C}.s{font-size:18px;color:#555}.qq{width:12cm;height:12cm;margin:26px auto}.qq svg{width:100%;height:100%}.i{font-size:22px;font-weight:bold;margin-top:8px}@media print{@page{size:A4 portrait;margin:15mm}}</style></head>'
-      +'<body onload="setTimeout(function(){window.print()},300)"><div style="font-size:18px;font-weight:bold;letter-spacing:3px;color:#0F2A2C">PÉTROSPHÈRE</div><h1>Feuille d’heure</h1>'
-      +'<div class="s">Remplissez vos heures de la semaine depuis votre téléphone</div>'
-      +'<div class="qq">'+qrSvg(qrUrl())+'</div><div class="i">📱 Scannez avec l’appareil photo de votre téléphone</div>'
+    win.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>QR code — '+(pr?'Présence':'Feuille d’heure')+'</title>'
+      +'<style>body{font-family:Arial,sans-serif;text-align:center;padding:24px;color:#0F2A2C}h1{font-size:52px;margin:10px 0 14px;padding:16px;border-radius:14px;color:#fff;background:'+cl+';-webkit-print-color-adjust:exact;print-color-adjust:exact}.s{font-size:18px;color:#555}.qq{width:12cm;height:12cm;margin:26px auto}.qq svg{width:100%;height:100%}.i{font-size:22px;font-weight:bold;margin-top:8px}@media print{@page{size:A4 portrait;margin:15mm}}</style></head>'
+      +'<body onload="setTimeout(function(){window.print()},300)"><div style="font-size:18px;font-weight:bold;letter-spacing:3px;color:#0F2A2C">PÉTROSPHÈRE</div><h1>'+(pr?'PRÉSENCE':'Feuille d’heure')+'</h1>'
+      +'<div class="s">'+(pr?'<b style="font-size:24px;color:#0F2A2C">Scannez EN ARRIVANT et EN REPARTANT</b>':'Remplissez vos heures de la semaine depuis votre téléphone')+'</div>'
+      +'<div class="qq">'+qrSvg(qrUrl(k))+'</div><div class="i">📱 Scannez avec l’appareil photo de votre téléphone</div>'
       +'<div class="s" style="margin-top:8px">Connectez-vous avec l’identifiant et le mot de passe donnés par votre chef de chantier.</div></body></html>');
     win.document.close();
   }
-  function _copy(){
-    var u=qrUrl();
+  function _copy(k){
+    var u=qrUrl(k);
     var fb=function(){window.prompt('Copiez ce lien :',u);};
     try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(function(){alert('Lien copié.');},fb);else fb();}catch(x){fb();}
   }
@@ -27668,7 +27702,7 @@ window.QRFeuille=(function(){
     if(!confirm('Rattacher l’identifiant « '+a.login+' » à '+nw+' ?\n\nAncien nom : '+a.person+'\n\n'+nw+' garde le même identifiant et le même mot de passe. Ses feuilles déjà envoyées par QR code suivent.'))return;
     try{
       var r=await window.supa.rpc('qr_rename_account',{p_old:a.person,p_new:nw});
-      if(r.error){var m=String(r.error.message||r.error);if(/qr_rename_account|function|schema cache/i.test(m))throw new Error('Il manque une fonction sur le serveur : lancez une fois le script « qr_rattacher_supabase.sql » dans Supabase (SQL Editor).');throw r.error;}
+      if(r.error){var m=String(r.error.message||r.error);if(/qr_rename_account|function|schema cache/i.test(m))throw new Error('Il manque une fonction sur le serveur : lancez une fois le script « presence_supabase.sql » dans Supabase (SQL Editor).');throw r.error;}
       if(r.data!=='ok')throw new Error(r.data==='taken'?nw+' a déjà un identifiant.':r.data==='forbidden'?'Votre adresse n’est pas reconnue comme personnel (table des rôles).':'refusé ('+r.data+')');
     }catch(e){alert(errMsg(e).replace(/<[^>]+>/g,''));return;}
     await loadAccounts();
@@ -27703,7 +27737,7 @@ window.QRFeuille=(function(){
       +'<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button type="button" onclick="QRFeuille._credCopy()" style="'+btnSt(false)+'">📋 Copier (SMS)</button><button type="button" onclick="QRFeuille._credPrint()" style="'+btnSt(false)+'">🖨 Imprimer la fiche</button><button type="button" onclick="QRFeuille._close()" style="'+btnSt(true)+'">Fermer</button></div></div>';
     m.style.display='block';m.scrollTop=0;
   }
-  function credText(){return 'Feuille d’heure Pétrosphère — '+CRED.nm+'\nLien : '+qrUrl()+'\nIdentifiant : '+CRED.login+'\nMot de passe : '+CRED.pin;}
+  function credText(){return 'Pétrosphère — '+CRED.nm+'\nFeuille d’heure : '+qrUrl()+'\nPrésence (arrivée / départ) : '+qrUrl('pres')+'\nIdentifiant : '+CRED.login+'\nMot de passe : '+CRED.pin;}
   function _credCopy(){if(!CRED)return;var t=credText();var fb=function(){window.prompt('Copiez ce texte :',t.replace(/\n/g,' | '));};try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){alert('Copié : vous pouvez le coller dans un SMS.');},fb);else fb();}catch(x){fb();}}
   function _credPrint(){
     if(!CRED)return;
@@ -27714,7 +27748,7 @@ window.QRFeuille=(function(){
         +'<style>body{font-family:Arial,sans-serif;padding:20px;color:#0F2A2C}.c{width:9cm;border:2px dashed #999;border-radius:12px;padding:16px;margin:0 auto;text-align:center}.q{width:4.5cm;height:4.5cm;margin:10px auto}.q svg{width:100%;height:100%}.l{font-size:11px;color:#666;font-weight:bold;letter-spacing:1px;margin-top:8px}.v{font-family:Consolas,monospace;font-size:20px;font-weight:bold}@media print{@page{margin:15mm}}</style></head>'
         +'<body onload="setTimeout(function(){window.print()},300)"><div class="c"><div style="font-size:12px;font-weight:bold;letter-spacing:2px;color:#0F2A2C">FEUILLE D’HEURE</div><div style="font-size:18px;font-weight:bold;margin-top:4px">'+esc(CRED.nm)+'</div>'
         +'<div class="q">'+qrSvg(qrUrl())+'</div><div class="l">IDENTIFIANT</div><div class="v">'+esc(CRED.login)+'</div><div class="l">MOT DE PASSE</div><div class="v" style="font-size:26px;letter-spacing:5px">'+esc(CRED.pin)+'</div>'
-        +'<div style="font-size:11px;color:#666;margin-top:10px">Scannez le QR code, puis connectez-vous. Ne donnez pas ce code à quelqu’un d’autre.</div></div></body></html>');
+        +'<div style="font-size:11px;color:#666;margin-top:10px">Scannez le QR code, puis connectez-vous. Le même identifiant sert pour le QR code « Présence ». Ne donnez pas ce code à quelqu’un d’autre.</div></div></body></html>');
       win.document.close();
     };
     if(window.qrcode)go();else loadLib().then(go).catch(function(e){alert(e.message);});
@@ -27774,7 +27808,7 @@ window.QRFeuille=(function(){
   function missRowHtml(nm,w){
     var acc=(A.list||[]).filter(function(a){return a.person===nm;})[0];
     var hint=A.list==null?'':(!acc?' · <b style="color:#B45309">pas d’identifiant QR code</b>':(acc.active===false?' · identifiant QR désactivé':''));
-    var cur=w===((TODAY&&TODAY.w)||0); // semaine en cours : pas encore en retard
+    var cur=w===(curWkN()); // semaine en cours : pas encore en retard
     return '<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #EAF2F2;flex-wrap:wrap;background:'+(cur?'#FFFCF5':'#FFF7F7')+'"><span class="qrf-av" style="background:'+(cur?'#FEF3C7':'#FEE2E2')+';color:'+(cur?'#B45309':'#B91C1C')+'">'+esc(initials(nm))+'</span>'
       +'<div style="flex:1;min-width:170px"><div style="font-size:14px;font-weight:800">'+esc(nm)+'</div><div style="font-size:12px;color:#5B7576">Rien reçu par QR code et rien dans l’onglet Feuille d’heure'+hint+'</div></div>'
       +(cur?'<span class="qrf-badge" style="background:#FEF3C7;color:#B45309">Pas encore commencée</span>':'<span class="qrf-badge" style="background:#FEE2E2;color:#B91C1C">✕ Pas remplie</span>')+'</div>';
@@ -27784,7 +27818,7 @@ window.QRFeuille=(function(){
       +'<button type="button" onclick="QRFeuille._reload()" style="'+btnSt(false)+'">↻ Actualiser</button></div>';
     if(S.vErr)return h+'<div class="qrf-err">'+S.vErr+'</div>';
     if(S.subs==null)return h+'<div class="qrf-card" style="text-align:center;color:#5B7576">⏳ Chargement…</div>';
-    var cw=(TODAY&&TODAY.w)||0,lw=cw-1,miss={};
+    var cw=curWkN(),lw=cw-1,miss={};
     // semaines TERMINÉES récentes (la semaine dernière et les 3 d'avant) : on calcule qui manque.
     // Pas la semaine en cours : tout le monde y serait « pas remplie » dès le lundi.
     for(var mw=lw;mw>=Math.max(1,cw-4);mw--)miss[mw]=missingFor(mw);
@@ -28044,14 +28078,270 @@ window.QRFeuille=(function(){
     _close();loadSubs();
   }
 
+  // ══ 3) PRÉSENCE (22/12/2026, demande de l'utilisateur) ══════════════
+  // 2e QR code (?qr=2), mêmes identifiants que la feuille d'heure. Table Supabase qr_presence, fonction qr_badge
+  // (script presence_supabase.sql). L'heure est celle du SERVEUR, jamais celle du téléphone.
+  // Aucun lien avec les heures des affaires (feuilles d'heure, Bilan) ni avec l'onglet Retards.
+  var TZ='Europe/Paris',JRS=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+  var MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  function pD(k){var a=String(k).split('-');return new Date(+a[0],+a[1]-1,+a[2]);}
+  function dLong(k){var d=pD(k);return JRS[d.getDay()]+' '+(d.getDate()===1?'1er':d.getDate())+' '+MOIS[d.getMonth()]+' '+d.getFullYear();}
+  function cap(s){return s.charAt(0).toUpperCase()+s.slice(1);}
+  function addD(k,n){var d=pD(k);d.setDate(d.getDate()+n);return dkey(d);}
+  // Heure de Paris d'un instant, quel que soit le réglage de l'ordinateur
+  function parisWall(ms){var o={};new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date(ms)).forEach(function(p){o[p.type]=p.value;});return o;}
+  function hmOf(ts){if(!ts)return '';var o=parisWall(Date.parse(ts));return o.hour+':'+o.minute;}
+  function dayOf(ts){var o=parisWall(ts==null?Date.now():Date.parse(ts));return o.year+'-'+o.month+'-'+o.day;}
+  function parisISO(day,hm){
+    var a=day.split('-'),b=hm.split(':'),want=Date.UTC(+a[0],+a[1]-1,+a[2],+b[0],+b[1]),t=want;
+    for(var i=0;i<2;i++){var o=parisWall(t);t+=want-Date.UTC(+o.year,+o.month-1,+o.day,+o.hour,+o.minute);}
+    return new Date(t).toISOString();
+  }
+  function minsOf(r){return r.t_in&&r.t_out?Math.floor(Date.parse(r.t_out)/60000)-Math.floor(Date.parse(r.t_in)/60000):0;}
+  function durL(m){return m?Math.floor(m/60)+' h '+pad(m%60):'';}
+
+  // ── Téléphone ──
+  async function presCall(action){
+    var s=getSess(),r;
+    try{r=await Promise.race([window.supa.rpc('qr_badge',{p_session:s,p_action:action}),new Promise(function(x,no){setTimeout(function(){no(new Error('délai dépassé'));},20000);})]);}catch(e){r={error:e};}
+    return r;
+  }
+  async function presMe(){
+    msg('⏳','Chargement…','');
+    var r=await presCall('state');
+    if(!r||r.error||!r.data){msg('⚠️','Service indisponible','La page de présence ne peut pas être chargée pour le moment.','<button type="button" class="qrf-btn" style="margin-top:20px" onclick="QRFeuille.startPublic()">Réessayer</button>');return;}
+    presShow(r.data);
+  }
+  function presShow(d,err){
+    if(!d.ok){setSess('');loginScreen('Merci de vous reconnecter.');return;}
+    P={session:getSess(),person:d.person,weeks:[],wk:null,pres:d};
+    var B=function(a,ic,t,s,bg){return '<button type="button" class="qrf-btn" data-pres="'+a+'" onclick="QRFeuille._presDo('+q(a)+')" style="background:'+bg+';padding:22px 14px;margin-bottom:12px"><span style="display:block;font-size:24px;font-weight:900">'+ic+' '+t+'</span><span style="display:block;font-size:14px;font-weight:600;opacity:.9;margin-top:4px">'+s+'</span></button>';};
+    var B2=function(a,t){return '<button type="button" class="qrf-btn2" data-pres="'+a+'" onclick="QRFeuille._presDo('+q(a)+')" style="margin-top:4px">'+t+'</button>';};
+    var IN='#15803D',OUT='#9A3B33',body='',old=d.open&&d.open.day!==d.day;
+    if(d.state==='none')body=B('in','✅','J’arrive','Enregistrer mon heure d’arrivée',IN)+B2('out','Je pars (j’ai oublié de pointer en arrivant)');
+    else if(d.state==='in'&&!old)body=B('out','🏁','Je pars','Enregistrer mon heure de départ',OUT);
+    else if(d.state==='in')body=B('out','🏁','Je pars','Arrivée du '+ddmmK(d.open.day)+' à '+esc(d.open.in),OUT)+B2('in','J’arrive (j’ai oublié de pointer mon départ la dernière fois)');
+    else body=B2('in','↩ Je reviens (nouvelle arrivée)')+'<button type="button" class="qrf-btn" style="margin-top:12px" onclick="QRFeuille._pubEnd()">Terminer</button>';
+    pubEl().innerHTML='<div class="qrf"><div class="qrf-wrap"><div class="qrf-hero"><div style="font-size:12px;font-weight:800;opacity:.85;letter-spacing:.6px">PRÉSENCE</div><div class="wk" style="font-size:26px">Bonjour '+esc(d.person)+'</div><div class="sub">'+esc(cap(dLong(d.day)))+' · il est '+esc(d.now)+'</div></div>'
+      +(err?'<div class="qrf-err">'+err+'</div>':'')+presListHtml(d)+body+logoutLink()+'</div></div>';
+    top0();
+  }
+  function presListHtml(d){
+    if(!(d.list||[]).length)return '';
+    return '<div class="qrf-card"><div class="qrf-lbl">AUJOURD’HUI</div>'+d.list.map(function(x){return '<div style="display:flex;gap:18px;font-size:17px;font-weight:800;padding:4px 0"><span>Arrivée '+(x.in||'—')+'</span><span>Départ '+(x.out||'—')+'</span></div>';}).join('')+'</div>';
+  }
+  async function _presDo(a){
+    if(_presDo._busy)return;_presDo._busy=true;
+    var prev=P&&P.pres;
+    document.querySelectorAll('[data-pres]').forEach(function(b){b.disabled=true;});
+    var r=await presCall(a);_presDo._busy=false;
+    if(!r||r.error||!r.data){presShow(prev,'⚠ <b>PAS ENREGISTRÉ</b> : problème de réseau. Réessayez.');return;}
+    var d=r.data;
+    if(!d.ok){presShow(d);return;}
+    if(!d.done){presShow(d,'Déjà enregistré : rien n’a été ajouté.');return;}
+    endSession();ctxs.pub=null;P=null;
+    var out=d.done==='out';
+    msg(out?'🏁':'✅',(out?'Départ':'Arrivée')+' enregistré'+(out?'':'e')+' à '+d.now,
+      (out?'Bonne route ':'Bonne journée ')+esc(d.person)+' !'+(out?'':'<br>Scannez à nouveau ce QR code en repartant.'),
+      '<div style="margin-top:20px;text-align:left">'+presListHtml(d)+'</div><div style="font-size:13px;color:#7C9394;margin-top:16px">Vous êtes déconnecté(e). Vous pouvez fermer la page.</div>');
+  }
+
+  // ── Onglet « Présence » du site ──
+  var V={d:'',rows:null,err:'',sig:'',ed:null,busy:false};
+  function vDay(){return V.d||(V.d=dayOf());}
+  // (22/12/2026, l'utilisateur : « pas besoin du tableau par semaine ») seulement le jour
+  function presErr(e){
+    var m=String((e&&e.message)||e||'')+' '+String((e&&e.code)||'');
+    if(/does not exist|Could not find|schema cache|PGRST20[0-9]|42P01|42883/i.test(m))return 'La base de données n’est pas encore prête pour la présence : lancez le script « presence_supabase.sql » dans Supabase (SQL Editor).';
+    return errMsg(e);
+  }
+  async function presLoad(quiet){
+    if(V.busy)return;V.busy=true;
+    var g=vDay(),err='',rows=null;
+    try{
+      if(!window.supa)throw new Error('Pas de connexion au serveur.');
+      var r=await window.supa.from('qr_presence').select('*').eq('day',g).order('created_at',{ascending:true});
+      if(r.error)throw r.error;
+      rows=r.data||[];
+      rows.sort(function(a,b){return String(a.t_in||a.t_out).localeCompare(String(b.t_in||b.t_out));});
+    }catch(e){err=presErr(e);}
+    V.busy=false;
+    if(vDay()!==g)return presLoad(quiet); // jour changé pendant la lecture
+    if(quiet&&err)return; // coupure passagère : on garde ce qui est affiché
+    var sig=stable(rows)+err;
+    if(quiet&&sig===V.sig)return;
+    V.sig=sig;V.rows=rows;V.err=err;
+    if(S.tab==='pres')draw();
+  }
+  setInterval(function(){
+    if(window._QR_TOKEN||S.tab!=='pres'||document.hidden)return;
+    var sh=document.getElementById('petro-qr-shell'),m=document.getElementById('qrf-modal'),a=document.activeElement;
+    if(!sh||sh.style.display==='none'||(m&&m.style.display!=='none')||(a&&a.id==='qrp-date'))return;
+    presLoad(true);
+  },15000);
+  // Un jour : qui a pointé, qui était prévu et n'a pas pointé, qui est absent (congé, absence, école)
+  function presDay(k){
+    var by={},rows=(V.rows||[]).filter(function(r){return r.day===k;});
+    rows.forEach(function(r){(by[r.person]=by[r.person]||[]).push(r);});
+    var out={by:by,names:Object.keys(by),miss:[],off:[],fer:(typeof ferieName==='function'&&ferieName(pD(k)))||''},today=dayOf(),dow=pD(k).getDay();
+    if(k<=today&&dow>=1&&dow<=5&&!out.fer&&(rows.length||k===today)){
+      var w=_weekOfDate(pD(k)),hid=(STORE.fhWeekHidden&&STORE.fhWeekHidden[w])||{},l=[];try{l=fhWeekPersons(w).slice();}catch(x){}
+      l.forEach(function(nm){
+        if(hid[nm]||wpIsHidden(nm,w)||by[nm])return;
+        var st=null;try{st=_personDayStatus(nm,k,w);}catch(x){}
+        if(st&&st.type!=='formation')out.off.push({nm:nm,l:st.label,i:st.icon});else out.miss.push(nm);
+      });
+    }
+    var f=function(a,b){return String(a.nm||a).localeCompare(String(b.nm||b),'fr');};
+    out.names.sort(f);out.miss.sort(f);out.off.sort(f);
+    return out;
+  }
+  function isHere(r){return !!r.t_in&&!r.t_out&&Date.now()-Date.parse(r.t_in)<14*3600e3;}
+  function nextDay(r){return r.t_in&&r.t_out&&dayOf(r.t_out)!==dayOf(r.t_in)?' (+1 j)':'';}
+  function weekLblOf(k){var w=_weekOfDate(pD(k));return 'Semaine '+isoWeekOf(w)+' · '+isoYearOf(w);}
+  function presHtml(){
+    var k=vDay(),ed=canEdit();
+    var h='<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">'
+      +'<button type="button" onclick="QRFeuille._presGo(-1)" style="'+btnSt(false)+'" aria-label="Précédent">◀</button><input type="date" id="qrp-date" value="'+k+'" onchange="QRFeuille._presDate(this.value)" style="border:1px solid #DCE7E7;border-radius:10px;padding:7px 10px;font-family:inherit;font-size:13px;font-weight:700;color:#0F2A2C"><button type="button" onclick="QRFeuille._presGo(1)" style="'+btnSt(false)+'" aria-label="Suivant">▶</button>'
+      +(k!==dayOf()?'<button type="button" onclick="QRFeuille._presDate(\'\')" style="'+btnSt(false)+'">Aujourd’hui</button>':'')
+      +'<span style="flex:1"></span>'+(ed&&k<=dayOf()?'<button type="button" onclick="QRFeuille._presEdit(\'\',\'\')" style="'+btnSt(false)+'">＋ Ajouter un pointage</button>':'')
+      +'<button type="button" id="qrp-pdf" onclick="QRFeuille._presPdf()" style="'+btnSt(false)+';background:#0E7C7B;border-color:#0E7C7B;color:#fff"'+(V.rows?'':' disabled')+'>⬇ PDF</button></div>'
+      +'<div style="font-size:19px;font-weight:900;margin-bottom:12px">'+esc(cap(dLong(k)))+'</div>';
+    if(V.err)return h+'<div class="qrf-err">'+V.err+'</div>';
+    if(!V.rows)return h+'<div class="qrf-card" style="text-align:center;color:#5B7576">⏳ Chargement…</div>';
+    return h+presDayHtml(k,ed);
+  }
+  function presDayHtml(k,ed){
+    var D=presDay(k),today=k===dayOf(),here=0,left=0,warn=0;
+    D.names.forEach(function(nm){var l=D.by[nm];if(l.some(isHere))here++;else if(l.some(function(r){return !r.t_out||!r.t_in;}))warn++;else left++;});
+    var kpi=function(n,l,c){return '<div class="qrf-card" style="margin:0;padding:12px 16px;flex:1;min-width:130px"><div style="font-size:24px;font-weight:900;color:'+c+'">'+n+'</div><div style="font-size:11.5px;font-weight:700;color:#5B7576">'+l+'</div></div>';};
+    var h='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+(today?kpi(here,'Sur place maintenant','#15803D'):'')+kpi(left,today?'Partis':'Arrivée et départ pointés','#0F2A2C')+(warn?kpi(warn,'Pointage incomplet','#B45309'):'')+kpi(D.miss.length,today?'Pas encore pointé':'Pas pointé',D.miss.length?'#C8202F':'#0F2A2C')+'</div>';
+    if(D.fer)h+='<div style="margin-bottom:10px"><span class="qrf-badge" style="background:#FEE2E2;color:#B91C1C">🎌 Jour férié · '+esc(D.fer)+'</span></div>';
+    if(!D.names.length&&!D.miss.length)return h+'<div class="qrf-card" style="text-align:center;color:#5B7576;padding:30px">Aucun pointage '+(k>dayOf()?'pour l’instant.':'ce jour-là.')+'</div>';
+    h+='<div class="qrf-card" style="padding:0;overflow-x:auto"><table class="qrs-tbl"><thead><tr><th>PERSONNE</th><th>ARRIVÉE</th><th>DÉPART</th><th title="Entre l’arrivée et le départ, pauses comprises">TEMPS SUR PLACE</th><th>ÉTAT</th><th></th></tr></thead><tbody>';
+    D.names.forEach(function(nm){D.by[nm].forEach(function(r,i){
+      var st=isHere(r)?['#DCFCE7','#15803D','● Sur place']:!r.t_out?['#FEF3C7','#B45309','⚠ Départ pas pointé']:!r.t_in?['#FEF3C7','#B45309','⚠ Arrivée pas pointée']:['#EEF3F3','#45605F','Parti(e)'];
+      var tip=r.edited_by?'Corrigé par '+r.edited_by+' le '+fmtDT(r.edited_at)+((r.orig_in||r.orig_out)?' · pointé : '+(hmOf(r.orig_in)||'—')+' → '+(hmOf(r.orig_out)||'—'):' · ajouté à la main'):'';
+      h+='<tr><td style="font-weight:800">'+(i?'':esc(nm))+'</td><td style="font-size:15px;font-weight:800">'+(hmOf(r.t_in)||'—')+'</td><td style="font-size:15px;font-weight:800">'+(hmOf(r.t_out)||'—')+nextDay(r)+'</td><td>'+(durL(minsOf(r))||'—')+'</td>'
+        +'<td><span class="qrf-badge" style="background:'+st[0]+';color:'+st[1]+'">'+st[2]+'</span>'+(tip?'<span class="qrf-badge" style="background:#ECE6F0;color:#634A75;cursor:help" title="'+esc(tip)+'">✎ corrigé</span>':'')+(r.note?'<div style="font-size:12px;color:#5B7576">'+esc(r.note)+'</div>':'')+'</td>'
+        +'<td style="text-align:right">'+(ed?'<button type="button" onclick="QRFeuille._presEdit('+q(r.id)+',\'\')" style="'+btnSt(false)+'">✎ Corriger</button>':'')+'</td></tr>';
+    });});
+    D.miss.forEach(function(nm,i){h+='<tr><td style="font-weight:800">'+esc(nm)+'</td><td>—</td><td>—</td><td>—</td><td><span class="qrf-badge" style="background:'+(today?'#FEF3C7':'#FEE2E2')+';color:'+(today?'#B45309':'#B91C1C')+'">'+(today?'Pas encore pointé':'✕ Pas pointé')+'</span></td><td style="text-align:right">'+(ed?'<button type="button" onclick="QRFeuille._presEdit(\'\','+i+')" style="'+btnSt(false)+'">＋ Ajouter</button>':'')+'</td></tr>';});
+    h+='</tbody></table></div>';
+    if(D.off.length)h+='<div style="font-size:12.5px;color:#5B7576">Pas attendus ce jour-là : '+D.off.map(function(o){return esc(o.i+' '+o.nm+' ('+o.l+')');}).join(', ')+'</div>';
+    return h;
+  }
+  function presReset(){V.rows=null;V.sig='';V.err='';draw();presLoad(false);}
+  function _presDate(v){V.d=/^\d{4}-\d\d-\d\d$/.test(v||'')?v:dayOf();presReset();}
+  function _presGo(n){V.d=addD(vDay(),n);presReset();}
+
+  // ── Corriger / ajouter un pointage (oubli) ──
+  function _presEdit(id,mi){
+    if(!canEdit())return;
+    var r=id?(V.rows||[]).filter(function(x){return x.id===id;})[0]:null,m=document.getElementById('qrf-modal');if(!m||(id&&!r))return;
+    V.ed={r:r};
+    var sel=mi!==''&&mi!=null?presDay(vDay()).miss[mi]:'',inS='class="qrf-in" style="font-size:20px;font-weight:800;text-align:center"';
+    m.innerHTML='<div class="qrf" style="max-width:440px;margin:40px auto;background:#fff;border-radius:18px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.25)">'
+      +'<div style="font-size:12px;font-weight:800;color:#5B7576">'+(r?'CORRIGER':'AJOUTER')+' UN POINTAGE · '+esc(dLong(r?r.day:vDay()).toUpperCase())+'</div>'
+      +(r?'<div style="font-size:21px;font-weight:900;margin:2px 0 14px">'+esc(r.person)+'</div>'
+         :'<select id="qrp-nm" class="qrf-in" style="margin:10px 0 14px"><option value="">— Choisir la personne —</option>'+chantierPersons().map(function(n){return '<option value="'+esc(n)+'"'+(n===sel?' selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>')
+      +'<div class="qrf-row" style="margin-bottom:12px"><div style="flex:1"><div class="qrf-lbl">ARRIVÉE</div><input type="time" id="qrp-in" '+inS+' value="'+(r?hmOf(r.t_in):'')+'"></div><div style="flex:1"><div class="qrf-lbl">DÉPART</div><input type="time" id="qrp-out" '+inS+' value="'+(r?hmOf(r.t_out):'')+'"></div></div>'
+      +'<div class="qrf-lbl">REMARQUE (facultatif)</div><input id="qrp-note" class="qrf-in" maxlength="120" value="'+esc(r&&r.note||'')+'" placeholder="Ex : oubli de pointer" style="margin-bottom:14px">'
+      +'<div id="qrp-err"></div><div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">'+(r?'<button type="button" onclick="QRFeuille._presDel()" style="'+btnSt(false)+';color:#B91C1C;margin-right:auto">🗑 Supprimer</button>':'')
+      +'<button type="button" onclick="QRFeuille._close()" style="'+btnSt(false)+'">Annuler</button><button type="button" id="qrp-ok" onclick="QRFeuille._presSave()" style="'+btnSt(false)+';background:#0E7C7B;border-color:#0E7C7B;color:#fff">✓ Enregistrer</button></div></div>';
+    m.style.display='block';m.scrollTop=0;
+  }
+  async function _presSave(){
+    var E=V.ed;if(!E||!canEdit()||_presSave._busy)return;
+    var g=function(i){var e=document.getElementById(i);return e?String(e.value||'').trim():'';},er=function(t){var e=document.getElementById('qrp-err');if(e)e.innerHTML='<div class="qrf-err">'+t+'</div>';};
+    var r=E.r,day=r?r.day:vDay(),nm=r?r.person:g('qrp-nm'),a=g('qrp-in'),b=g('qrp-out'),note=g('qrp-note')||null;
+    if(!nm)return er('Choisissez la personne.');
+    if(!a&&!b)return er('Indiquez au moins une heure.');
+    if(a&&a===b)return er('L’arrivée et le départ sont à la même heure.');
+    // heure inchangée : on garde l'instant exact déjà enregistré
+    var ti=a?(r&&a===hmOf(r.t_in)?r.t_in:parisISO(day,a)):null,to=null;
+    if(b){
+      if(r&&b===hmOf(r.t_out)&&(!ti||Date.parse(r.t_out)>Date.parse(ti)))to=r.t_out;
+      else{var nx=a&&b<a;if(nx&&!confirm('Le départ ('+b+') est avant l’arrivée ('+a+').\n\nLa personne est-elle partie le LENDEMAIN à '+b+' ?'))return;to=parisISO(nx?addD(day,1):day,b);}
+    }
+    if((ti&&Date.parse(ti)>Date.now()+60000)||(to&&Date.parse(to)>Date.now()+60000))return er('Cette heure n’est pas encore passée.');
+    var who=(typeof CURRENT_USER!=='undefined'&&CURRENT_USER&&CURRENT_USER.email)||'',p={note:note},ch=false;
+    if(!r||ti!==r.t_in){p.t_in=ti;ch=true;}
+    if(!r||to!==r.t_out){p.t_out=to;ch=true;}
+    if(r&&!ch&&(r.note||null)===note){_close();return;}
+    if(ch){p.edited_by=who;p.edited_at=new Date().toISOString();if(r&&!r.edited_by){p.orig_in=r.t_in;p.orig_out=r.t_out;}}
+    if(!r){p.person=nm;p.day=day;}
+    _presSave._busy=true;var bt=document.getElementById('qrp-ok');if(bt)bt.disabled=true;
+    try{var T=window.supa.from('qr_presence'),x=r?await T.update(p).eq('id',r.id):await T.insert(p);if(x.error)throw x.error;}
+    catch(e){_presSave._busy=false;if(bt)bt.disabled=false;return er(presErr(e));}
+    _presSave._busy=false;V.ed=null;_close();presLoad(false);
+  }
+  async function _presDel(){
+    var r=V.ed&&V.ed.r;if(!r||!canEdit())return;
+    if(!confirm('Supprimer définitivement ce pointage de '+r.person+' ('+(hmOf(r.t_in)||'—')+' → '+(hmOf(r.t_out)||'—')+') ?'))return;
+    try{var x=await window.supa.from('qr_presence').delete().eq('id',r.id);if(x.error)throw x.error;}catch(e){alert(presErr(e).replace(/<[^>]+>/g,''));return;}
+    V.ed=null;_close();presLoad(false);
+  }
+
+  // ── Export PDF (vrai fichier .pdf) ──
+  function loadPdf(){
+    if(window.jspdf)return Promise.resolve();
+    return new Promise(function(ok,no){var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';s.onload=function(){ok();};s.onerror=function(){no(new Error('Impossible de charger le générateur de PDF (connexion internet ?).'));};document.head.appendChild(s);});
+  }
+  function pt(s){return String(s==null?'':s).replace(/[’‘]/g,"'").replace(/[–—]/g,'-').replace(/→/g,'-').replace(/œ/g,'oe').replace(/Œ/g,'OE').replace(/[\u00a0\u202f]/g,' ').replace(/[^\x20-\xff]/g,'').trim();}
+  async function _presPdf(){
+    if(!V.rows||V.err||_presPdf._busy)return;_presPdf._busy=true;
+    var bt=document.getElementById('qrp-pdf');if(bt)bt.textContent='⏳ PDF…';
+    try{await loadPdf();var o=presPdfDoc();o.doc.save(o.name);}
+    catch(e){alert('PDF impossible : '+((e&&e.message)||e));}
+    _presPdf._busy=false;bt=document.getElementById('qrp-pdf');if(bt)bt.textContent='⬇ PDF';
+  }
+  function presPdfDoc(){
+    var k=vDay(),doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+    var PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight(),M=12,cols,rows=[],sub,name,edited=false;
+    var K='#0F2A2C',G='#5B7576',R='#C8202F',A='#B45309';
+      var D=presDay(k),w=PW-2*M;
+      cols=[['Personne',w*.33],['Arrivée',w*.13],['Départ',w*.17],['Temps sur place',w*.16],['Remarque',w*.21]];
+      D.names.forEach(function(nm){D.by[nm].forEach(function(r,i){var e=r.edited_by?' *':'';if(e)edited=true;
+        rows.push([{t:i?'':nm,b:1},{t:hmOf(r.t_in)||'-',b:1},{t:(hmOf(r.t_out)||'-')+nextDay(r),b:1},{t:durL(minsOf(r))||'-'},{t:[isHere(r)?'Sur place':!r.t_out?'Départ pas pointé':!r.t_in?'Arrivée pas pointée':'',r.note||''].filter(Boolean).join(' · ')+e,c:(!r.t_out&&!isHere(r))||!r.t_in?A:G}]);});});
+      D.miss.forEach(function(nm){rows.push([{t:nm,b:1},{t:'-'},{t:'-'},{t:'-'},k===dayOf()?{t:'Pas encore pointé',c:G}:{t:'Pas pointé',c:R}]);});
+      D.off.forEach(function(o){rows.push([{t:o.nm,b:1},{t:'-'},{t:'-'},{t:'-'},{t:o.l,c:G}]);});
+      sub=cap(dLong(k))+' - '+weekLblOf(k)+(D.fer?' - Férié ('+D.fer+')':'');name='Presence_'+k+'.pdf';
+    var y=0,LH=4.6,now=new Date();
+    var head=function(){
+      try{doc.addImage(LOGO_ELS_B64,'PNG',M,9,25,15);}catch(e){}
+      doc.setTextColor(K);doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('FEUILLE DE PRÉSENCE',M+31,15.5);
+      doc.setFontSize(10.5);doc.setFont('helvetica','normal');doc.setTextColor(G);doc.text(pt(sub),M+31,21.5);
+      doc.setTextColor(R);doc.setFontSize(8.5);doc.text('Édité le '+pad(now.getDate())+'/'+pad(now.getMonth()+1)+'/'+now.getFullYear()+' à '+pad(now.getHours())+':'+pad(now.getMinutes()),PW-M,15.5,{align:'right'});
+      y=29;doc.setFillColor('#0B3B3E');doc.rect(M,y,PW-2*M,8,'F');doc.setTextColor('#FFFFFF');doc.setFont('helvetica','bold');doc.setFontSize(9);
+      var x=M;cols.forEach(function(c){doc.text(pt(c[0]),x+2,y+5.3);x+=c[1];});y+=8;
+    };
+    head();doc.setFontSize(9.5);
+    rows.forEach(function(r,ri){
+      doc.setFontSize(9.5);
+      var L=r.map(function(c,i){doc.setFont('helvetica',c.b?'bold':'normal');return String(c.t).split('\n').reduce(function(a,s){return a.concat(doc.splitTextToSize(pt(s),cols[i][1]-3.5));},[]);});
+      var hh=Math.max.apply(null,L.map(function(l){return l.length;}))*LH+3;
+      if(y+hh>PH-18){doc.addPage();head();doc.setFontSize(9.5);}
+      if(ri%2){doc.setFillColor('#F3F7F7');doc.rect(M,y,PW-2*M,hh,'F');}
+      var x=M;r.forEach(function(c,i){doc.setFont('helvetica',c.b?'bold':'normal');doc.setTextColor(c.c||K);L[i].forEach(function(s,j){doc.text(s,x+2,y+5+j*LH);});x+=cols[i][1];});
+      doc.setDrawColor('#DCE7E7');doc.setLineWidth(.2);doc.line(M,y+hh,PW-M,y+hh);y+=hh;
+    });
+    if(!rows.length){doc.setTextColor(G);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Aucun pointage.',M+2,y+8);}
+    var np=doc.getNumberOfPages();
+    for(var p=1;p<=np;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(G);
+      doc.text(pt('Heures relevées par QR code. Temps sur place : de l’arrivée au départ, pauses comprises.'+(edited?'  * corrigé ou ajouté à la main.':'')),M,PH-8);doc.text('Page '+p+' / '+np,PW-M,PH-8,{align:'right'});}
+    return {doc:doc,name:name};
+  }
+
   return {
     render:render,startPublic:startPublic,publish:publish,
+    _presDo:_presDo,_presDate:_presDate,_presGo:_presGo,_presEdit:_presEdit,_presSave:_presSave,_presDel:_presDel,_presPdf:_presPdf,
     _set:_set,_tog:_tog,_veh:_veh,_addLine:_addLine,_delLine:_delLine,_lineAff:_lineAff,_line:_line,_lineSb:_lineSb,_copyDay:_copyDay,_ferOpen:_ferOpen,
     _pubLogin:_pubLogin,_pubLogout:_pubLogout,_pubEnd:_pubEnd,_pubWeek:_pubWeek,_pubWeeks:chooseWeek,_pubDays:_pubDays,_pubDay:_pubDay,_pubRecap:_pubRecap,_pubSend:_pubSend,
     _tab:_tab,_pubNow:_pubNow,_print:_print,_copy:_copy,
     _idFilter:_idFilter,_idReload:_idReload,_idGen:_idGen,_idActive:_idActive,_idActiveO:_idActiveO,_idRelink:_idRelink,_idDel:_idDel,_credCopy:_credCopy,_credPrint:_credPrint,
     _reload:_reload,_wtog:_wtog,_open:_open,_close:_close,_validate:_validate,_unlock:_unlock,_delete:_delete,_revExpand:_revExpand,
-    _test:{buildPayload:buildPayload,applyToStore:applyToStore,check:check,clean:clean,ctxs:ctxs,S:S,A:A,PUB:PUB,stable:stable,reqWeeks:reqWeeks,missingFor:missingFor}
+    _test:{buildPayload:buildPayload,applyToStore:applyToStore,check:check,clean:clean,ctxs:ctxs,S:S,A:A,PUB:PUB,stable:stable,reqWeeks:reqWeeks,missingFor:missingFor,V:V,presPdfDoc:presPdfDoc,parisISO:parisISO,loadPdf:loadPdf}
   };
 })();
 if(window._QR_TOKEN){window.QRFeuille.startPublic();}
@@ -32765,7 +33055,7 @@ body[data-sec] [data-user-badge] > span:nth-child(2){display:none}
 body[data-sec] [data-user-badge] > span:nth-child(3){color:#5B7576}
 body[data-sec] [data-user-badge] button{height:26px;padding:0 10px!important;border-radius:13px!important;border:none!important;background:#FEE2E2!important;color:#B91C1C!important;font-size:12px!important;font-weight:800!important}
 /* Affaires : l'ancienne barre (H vendues / dates) est remplacée par l'en-tête de l'affaire ; la légende du bas n'existe pas sur la maquette */
-body[data-sec="affaire"] #sbar,body[data-sec] #leg{display:none!important}
+body[data-sec] #sbar,body[data-sec] #leg{display:none!important}
 body[data-sec="affaire"] #app-shell > .tab{margin:14px 22px 18px calc(var(--secw,280px) + 22px);background:#fff;border:1px solid #DCE7E7;border-radius:16px;min-height:0}
 #sec-affbar{display:none;flex-shrink:0}
 body[data-sec="affaire"] #sec-affbar{display:block;margin:16px 22px 0 calc(var(--secw,280px) + 22px);background:#fff;border:1px solid #DCE7E7;border-radius:16px;padding:16px 18px 0 18px}
@@ -33129,7 +33419,7 @@ window.Outillage=(function(){
   function P(nm){return people().filter(function(p){return p.n===nm;})[0]||null;}
   function endInfo(p){if(!p||!p.end)return null;var d=Math.round((new Date(p.end+'T12:00:00').getTime()-Date.now())/864e5);
     return {d:d,txt:d<0?'Mission terminée depuis '+(-d)+' j':d===0?'Fin de mission aujourd’hui':'Fin de mission dans '+d+' j ('+fd(p.end)+')'};}
-  function hiddenNow(nm){try{return typeof wpIsHidden==='function'&&typeof TODAY!=='undefined'&&TODAY&&wpIsHidden(nm,TODAY.w);}catch(e){return false;}}
+  function hiddenNow(nm){try{return typeof wpIsHidden==='function'&&wpIsHidden(nm,curWkN());}catch(e){return false;}}
   // Personnes dont le matériel est à récupérer en priorité.
   // (15/12/2026, demande de l'utilisateur) plus de date de fin de mission : une personne ARCHIVÉE (ou retirée de l'annuaire / du Chantier) qui a encore du matériel attribué
   function riskOf(p){var h=heldBy(p.n).length+kitsOf(p.n).length;if(!h||!p.gone)return '';
