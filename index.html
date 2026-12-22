@@ -11888,9 +11888,12 @@ function _gpArchSave(){
 async function _gpArchQr(nm,active){
   try{
     if(!window.supa)return '';
-    var r=await window.supa.from('qr_accounts').update({active:active}).eq('person',nm).select('person');
+    // (22/12/2026) par la fonction du serveur : l'écriture directe dans qr_accounts est refusée (droits : lecture seule),
+    // et elle ne fermait pas les connexions retenues sur les téléphones. 'unknown' = pas d'identifiant QR code.
+    var r=await window.supa.rpc('qr_set_active',{p_person:nm,p_active:!!active});
     if(r.error)throw r.error;
-    return (r.data&&r.data.length)?(active?'Son identifiant QR code est réactivé.':'Son identifiant QR code est désactivé.'):'';
+    if(r.data!=='ok'&&r.data!=='unknown')throw new Error('refusé ('+r.data+')');
+    return r.data==='ok'?(active?'Son identifiant QR code est réactivé.':'Son identifiant QR code est désactivé.'):'';
   }catch(e){console.warn('[archive] compte QR',e);return '⚠ Identifiant QR code non '+(active?'réactivé':'désactivé')+' : '+((e&&e.message)||e);}
 }
 async function archivePerson(nm){
@@ -27144,13 +27147,19 @@ window.QRFeuille=(function(){
   var P=null; // {session, person, weeks:[...], wk:semaine ouverte}
   function pubEl(){return document.getElementById('qr-public');}
   function top0(){var e=pubEl();if(e)e.scrollTop=0;try{window.scrollTo(0,0);}catch(x){}}
-  // Connexion gardée UNIQUEMENT en mémoire, le temps que la page est
-  // ouverte : rien n'est retenu par le téléphone (un collègue peut se
-  // connecter sur le téléphone d'un autre ; à chaque scan, il faut
-  // retaper son identifiant et son mot de passe).
-  var _memSess='';
-  function getSess(){return _memSess;}
+  // (22/12/2026, demande de l'utilisateur : « reconnaître le téléphone ») Par défaut la connexion est gardée en mémoire,
+  // le temps que la page est ouverte. Case « C'est mon téléphone » cochée : elle est retenue sur ce téléphone, pour les
+  // DEUX QR codes (120 jours, durée fixée par qr_login). Un collègue peut toujours s'en servir (_pubOther) : sa connexion
+  // reste en mémoire (_tmp) et le propriétaire est retrouvé au scan suivant.
+  var TEL_KEY='qrfh_tel',_memSess='',_tmp=false,_keep=false;
+  function telGet(){try{var o=JSON.parse(localStorage.getItem(TEL_KEY)||'null');return o&&o.s?o:null;}catch(x){return null;}}
+  function telSet(s,n){try{localStorage.setItem(TEL_KEY,JSON.stringify({s:s,n:n||''}));}catch(x){}}
+  function telDrop(){try{localStorage.removeItem(TEL_KEY);}catch(x){}}
+  function getSess(){return _memSess||(!_tmp&&(telGet()||{}).s)||'';}
   function setSess(s){_memSess=s||'';}
+  function telMine(){var t=telGet(),s=getSess();return !!(t&&s&&t.s===s);} // connecté avec le compte retenu sur ce téléphone
+  // Connexion refusée par le serveur (nouveau mot de passe, accès désactivé, 120 jours passés) : oubliée aussi sur le téléphone
+  function dropSess(){if(telMine())telDrop();_memSess='';_tmp=false;}
   try{localStorage.removeItem(SESS_KEY);}catch(x){} // ancienne connexion mémorisée (version précédente)
   function msg(icon,title,text,extra){
     var e=pubEl();if(!e)return;
@@ -27159,7 +27168,9 @@ window.QRFeuille=(function(){
       +'<div style="font-size:15px;color:#5B7576;margin-top:8px;line-height:1.5">'+text+'</div>'+(extra||'')+'</div></div>';
     top0();
   }
-  function logoutLink(){return P&&P.person?'<div style="text-align:center;margin-top:18px"><span onclick="QRFeuille._pubLogout()" style="font-size:13px;color:#5B7576;text-decoration:underline;cursor:pointer">Ce n’est pas vous ? Se déconnecter</span></div>':'';}
+  function logoutLink(){if(!(P&&P.person))return '';
+    var a=function(f,t){return '<div style="text-align:center;margin-top:16px"><span onclick="QRFeuille.'+f+'()" style="display:inline-block;padding:6px;font-size:13px;color:#5B7576;text-decoration:underline;cursor:pointer">'+t+'</span></div>';};
+    return telMine()?a('_pubOther','👥 Un collègue veut utiliser ce téléphone')+a('_pubLogout','Ce n’est pas mon téléphone : oublier '+esc(P.person)):a('_pubLogout','Ce n’est pas vous ? Se déconnecter');}
   // Semaine(s) à demander : celle du jour, + la précédente le lundi et le
   // mardi (feuille en retard). Le serveur revérifie de son côté.
   function reqWeeks(){var now=new Date(),w0=_weekOfDate(now),dow=now.getDay(),ws=[w0];if(dow===1||dow===2)ws.push(w0-1);return ws.filter(function(w){return w>=1;});}
@@ -27175,6 +27186,7 @@ window.QRFeuille=(function(){
   }
   function loginScreen(err){
     P=null;ctxs.pub=null;
+    var own=telGet();
     pubEl().innerHTML='<div class="qrf"><div class="qrf-wrap">'
       +'<div class="qrf-hero"><div style="font-size:12px;font-weight:800;opacity:.85;letter-spacing:.6px">'+(PRES?'PRÉSENCE — ARRIVÉE / DÉPART':'FEUILLE D’HEURE')+'</div><div class="wk">Connexion</div><div class="sub">Avec l’identifiant et le mot de passe donnés par votre chef de chantier.</div></div>'
       +(err?'<div class="qrf-err">'+esc(err)+'</div>':'')
@@ -27183,20 +27195,23 @@ window.QRFeuille=(function(){
       // d'enregistrer l'identifiant et le mot de passe sur le téléphone.
       +'<div class="qrf-lbl">IDENTIFIANT</div><input class="qrf-in" id="qrf-login" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Ex : jean.dupont" style="margin-bottom:12px">'
       +'<div class="qrf-lbl">MOT DE PASSE</div><input class="qrf-in" id="qrf-pin" type="password" inputmode="numeric" autocomplete="one-time-code" placeholder="••••••" style="margin-bottom:16px;letter-spacing:4px">'
+      +(own?'':'<label style="display:flex;gap:12px;align-items:flex-start;background:#F3F7F7;border:1px solid #DCE7E7;border-radius:12px;padding:12px;margin-bottom:16px;cursor:pointer"><input type="checkbox" id="qrf-keep"'+(_keep?' checked':'')+' style="width:24px;height:24px;margin:0;flex:none;accent-color:#0E7C7B"><span><b style="font-size:15px">📱 C’est mon téléphone</b><span style="display:block;font-size:13px;color:#5B7576;line-height:1.4;margin-top:2px">Plus besoin de se reconnecter à chaque scan. Ne cochez pas sur le téléphone d’un collègue.</span></span></label>')
       +'<button type="submit" class="qrf-btn" id="qrf-login-btn">Se connecter</button></form>'
+      +(own?'<button type="button" class="qrf-btn2" style="margin-bottom:14px" onclick="QRFeuille._pubBack()">← Revenir à '+esc(own.n||'mon compte')+'</button>':'')
       +'<div style="font-size:12px;color:#7C9394;text-align:center;line-height:1.5">Identifiant ou mot de passe oublié ? Demandez-en un nouveau à votre chef de chantier.</div>'
       +'</div></div>';
     top0();
   }
   async function _pubLogin(){
     var li=document.getElementById('qrf-login'),pi=document.getElementById('qrf-pin'),b=document.getElementById('qrf-login-btn');
-    var login=String(li&&li.value||'').trim().toLowerCase(),pin=String(pi&&pi.value||'').trim();
+    var login=String(li&&li.value||'').trim().toLowerCase(),pin=String(pi&&pi.value||'').trim(),ke=document.getElementById('qrf-keep');
+    _keep=!!(ke&&ke.checked);
     if(!login||!pin){loginScreen('Indiquez votre identifiant et votre mot de passe.');return;}
     if(b){b.disabled=true;b.textContent='Connexion…';}
     var r;try{r=await window.supa.rpc('qr_login',{p_login:login,p_pin:pin});}catch(e){r={error:e};}
     if(!r||r.error){loginScreen('Connexion impossible pour le moment (réseau ?). Réessayez dans un instant.');return;}
     var d=r.data||{};
-    if(d.ok&&d.session){setSess(d.session);await loadMe(d.session);return;}
+    if(d.ok&&d.session){setSess(d.session);if(_keep&&!telGet())telSet(d.session,d.person);_keep=false;await loadMe(d.session);return;}
     loginScreen(d.reason==='locked'?'Trop d’essais : réessayez dans 15 minutes.'
       :d.reason==='inactive'?'Votre accès est désactivé. Voyez votre chef de chantier.'
       :'Identifiant ou mot de passe incorrect.');
@@ -27205,9 +27220,10 @@ window.QRFeuille=(function(){
     if(PRES)return presMe();
     msg('⏳','Chargement…','');
     var r;try{r=await window.supa.rpc('qr_me',{p_session:s,p_weeks:reqWeeks()});}catch(e){r={error:e};}
-    if(!r||r.error){msg('⚠️','Service indisponible','Le formulaire ne peut pas être chargé pour le moment.','<button type="button" class="qrf-btn" style="margin-top:20px" onclick="QRFeuille.startPublic()">Réessayer</button>');return;}
+    if(!r||r.error||!r.data){msg('⚠️','Service indisponible','Le formulaire ne peut pas être chargé pour le moment.','<button type="button" class="qrf-btn" style="margin-top:20px" onclick="QRFeuille.startPublic()">Réessayer</button>');return;}
     var d=r.data||{};
-    if(!d.ok){setSess('');loginScreen(d.reason==='inactive'?'Votre accès a été désactivé. Voyez votre chef de chantier.':'Merci de vous reconnecter.');return;}
+    if(!d.ok){dropSess();loginScreen(d.reason==='inactive'?'Votre accès a été désactivé. Voyez votre chef de chantier.':'Merci de vous reconnecter.');return;}
+    if(telMine())telSet(s,d.person); // nom à jour si la personne a été renommée
     P={session:s,person:d.person,weeks:(d.weeks||[]).slice().sort(function(a,b){return b.week-a.week;}),wk:null};
     chooseWeek();
   }
@@ -27267,7 +27283,7 @@ window.QRFeuille=(function(){
     }
     if(res==='retry'){SAVE.t=setTimeout(pushDraft,500);return;}
     if(res==='already'){SAVE.stopped=true;ctxs.pub=null;msg('ℹ️','Feuille déjà envoyée','Cette feuille a déjà été envoyée ou validée (depuis un autre téléphone, ou par votre chef). Pour la corriger, voyez avec votre chef de chantier.',logoutLink());return;}
-    if(res==='invalid_session'){SAVE.stopped=true;setSess('');loginScreen('Votre accès a changé : reconnectez-vous (vos saisies sont gardées sur ce téléphone).');return;}
+    if(res==='invalid_session'){SAVE.stopped=true;dropSess();loginScreen('Votre accès a changé : reconnectez-vous (vos saisies sont gardées sur ce téléphone).');return;}
     if(res==='closed'){setSaveState('closed');return;}
     setSaveState('error');
   }
@@ -27403,10 +27419,10 @@ window.QRFeuille=(function(){
     // Feuille envoyée : s'il ne reste rien à remplir, on déconnecte tout de suite
     // (le téléphone peut être celui d'un collègue) ; sinon on propose l'autre
     // semaine, avec un bouton pour terminer et se déconnecter.
-    var endHtml=function(){if(others())return backBtn()+'<button type="button" class="qrf-btn2" style="margin-top:10px" onclick="QRFeuille._pubEnd()">Terminer et se déconnecter</button>';endSession();return '<div style="font-size:13px;color:#7C9394;margin-top:16px">Vous êtes déconnecté(e).</div>';};
+    var endHtml=function(){if(others())return backBtn()+'<button type="button" class="qrf-btn2" style="margin-top:10px" onclick="QRFeuille._pubEnd()">'+(telMine()?'Terminer':'Terminer et se déconnecter')+'</button>';return '<div style="font-size:13px;color:#7C9394;margin-top:16px">'+(endSession()?'📱 Ce téléphone vous reconnaît : la prochaine fois, scannez simplement.':'Vous êtes déconnecté(e).')+'</div>';};
     if(res==='ok'){clearDraft();wk.done=true;wk.status='pending';ctxs.pub=null;msg('✅','Feuille d’heure envoyée','Merci '+esc(P.person)+' ! Votre feuille de la semaine '+esc(wk.iw)+' a bien été envoyée. Votre chef de chantier va la valider.',endHtml());return;}
     if(res==='already'){clearDraft();wk.done=true;ctxs.pub=null;msg('ℹ️','Déjà envoyée','Une feuille d’heure a déjà été envoyée pour vous cette semaine. Pour la corriger, voyez avec votre chef de chantier.',endHtml());return;}
-    if(res==='invalid_session'){setSess('');loginScreen('Votre accès a changé : reconnectez-vous (vos saisies sont gardées sur ce téléphone).');return;}
+    if(res==='invalid_session'){dropSess();loginScreen('Votre accès a changé : reconnectez-vous (vos saisies sont gardées sur ce téléphone).');return;}
     if(res==='not_planned'){msg('ℹ️','Pas prévu(e) cette semaine','Vous n’êtes plus sur la feuille d’heure de cette semaine. Voyez votre chef de chantier (vos saisies sont gardées sur ce téléphone).',logoutLink());return;}
     if(res==='closed'){msg('⌛','Semaine terminée','Il est trop tard pour envoyer cette semaine par QR code : voyez votre chef de chantier.',logoutLink());return;}
     SAVE.stopped=false;
@@ -27415,12 +27431,16 @@ window.QRFeuille=(function(){
   }
   // Fin de connexion côté serveur aussi (sans attendre la réponse : la
   // requête Supabase ne part qu'avec .then, d'où le .then vide).
-  function endSession(){var s=getSess();setSess('');if(s){try{window.supa.rpc('qr_logout',{p_session:s}).then(function(){},function(){});}catch(x){}}}
-  async function _pubEnd(){try{await flushDraft();}catch(x){}endSession();P=null;ctxs.pub=null;msg('👋','À bientôt','Vous êtes déconnecté(e). Scannez à nouveau le QR code pour '+(PRES?'pointer':'remplir une autre feuille')+'.');}
+  // Téléphone reconnu : rien n'est fermé (renvoie true). Collègue de passage : déconnecté, le propriétaire est retrouvé ensuite.
+  function endSession(){if(telMine()){_memSess='';return true;}var s=getSess();setSess('');_tmp=false;if(s){try{window.supa.rpc('qr_logout',{p_session:s}).then(function(){},function(){});}catch(x){}}return false;}
+  // Un collègue emprunte le téléphone : le compte retenu n'est pas touché
+  async function _pubOther(){try{await flushDraft();}catch(x){}_memSess='';_tmp=true;loginScreen('');}
+  function _pubBack(){_memSess='';_tmp=false;startPublic();}
+  async function _pubEnd(){try{await flushDraft();}catch(x){}var kept=endSession();P=null;ctxs.pub=null;msg('👋','À bientôt',(kept?'📱 Ce téléphone vous reconnaît.':'Vous êtes déconnecté(e).')+' Scannez à nouveau le QR code pour '+(PRES?'pointer':'remplir une autre feuille')+'.');}
   async function _pubLogout(){
-    if(!confirm('Se déconnecter de ce téléphone ?'))return;
+    if(!confirm(telMine()?'Oublier votre compte sur ce téléphone ? Il faudra remettre l’identifiant et le mot de passe au prochain scan.':'Se déconnecter de ce téléphone ?'))return;
     try{await flushDraft();}catch(x){} // ce qui vient d'être tapé est enregistré avant de partir
-    var s=getSess();setSess('');
+    var s=getSess();dropSess();
     try{if(s)await window.supa.rpc('qr_logout',{p_session:s});}catch(x){}
     loginScreen('');
   }
@@ -27547,7 +27567,8 @@ window.QRFeuille=(function(){
       +'<div style="font-size:13px;color:#5B7576;margin:2px 0 14px;text-align:center">Mêmes identifiants et mots de passe pour les deux. Imprimez chaque QR code une fois : il sert toute l’année.</div>';
     h+='<div class="qrf-card"><div style="font-size:16px;font-weight:900">Comment marche la feuille d’heure</div>'
       +'<ol style="font-size:13px;color:#45605F;line-height:1.7;margin:8px 0 14px;padding-left:18px">'
-      +'<li>Chaque personne scanne le QR code et se connecte avec <b>son identifiant et son mot de passe</b> (onglet « Gestion des ID »). Rien n’est mémorisé : il faut se connecter à chaque scan, on peut donc utiliser le téléphone d’un collègue.</li>'
+      +'<li>Chaque personne scanne le QR code et se connecte avec <b>son identifiant et son mot de passe</b> (onglet « Gestion des ID »). En cochant <b>« 📱 C’est mon téléphone »</b>, elle n’a plus à se reconnecter ensuite, pour les deux QR codes. Un collègue peut quand même utiliser son téléphone.</li>'
+      +'<li>Téléphone perdu ou changé : « 🔄 Nouveau mot de passe » dans « Gestion des ID » déconnecte tous ses téléphones.</li>'
       +'<li>Elle arrive directement sur <b>sa</b> feuille de la semaine du jour (et de la semaine d’avant le lundi et le mardi, si elle est en retard).</li>'
       +'<li>Elle peut remplir au jour le jour : tout est enregistré au fur et à mesure (même en changeant de téléphone). Dans « Validation », elle apparaît « en cours · pas encore envoyée » tant qu’elle n’a pas touché « Envoyer ma semaine ».</li>'
       +'<li>Une seule feuille par personne et par semaine ; rien ne compte avant votre validation. « Débloquer » la rouvre avec ses jours déjà remplis ; la revalider remplace ses lignes, sans doublon.</li></ol>'
@@ -28111,8 +28132,6 @@ window.QRFeuille=(function(){
     for(var i=0;i<2;i++){var o=parisWall(t);t+=want-Date.UTC(+o.year,+o.month-1,+o.day,+o.hour,+o.minute);}
     return new Date(t).toISOString();
   }
-  function minsOf(r){return r.t_in&&r.t_out?Math.floor(Date.parse(r.t_out)/60000)-Math.floor(Date.parse(r.t_in)/60000):0;}
-  function durL(m){return m?Math.floor(m/60)+' h '+pad(m%60):'';}
 
   // ── Téléphone ──
   async function presCall(action){
@@ -28127,7 +28146,8 @@ window.QRFeuille=(function(){
     presShow(r.data);
   }
   function presShow(d,err){
-    if(!d.ok){setSess('');loginScreen('Merci de vous reconnecter.');return;}
+    if(!d.ok){dropSess();loginScreen('Merci de vous reconnecter.');return;}
+    if(telMine())telSet(getSess(),d.person);
     P={session:getSess(),person:d.person,weeks:[],wk:null,pres:d};
     var B=function(a,ic,t,s,bg){return '<button type="button" class="qrf-btn" data-pres="'+a+'" onclick="QRFeuille._presDo('+q(a)+')" style="background:'+bg+';padding:22px 14px;margin-bottom:12px"><span style="display:block;font-size:24px;font-weight:900">'+ic+' '+t+'</span><span style="display:block;font-size:14px;font-weight:600;opacity:.9;margin-top:4px">'+s+'</span></button>';};
     var B2=function(a,t){return '<button type="button" class="qrf-btn2" data-pres="'+a+'" onclick="QRFeuille._presDo('+q(a)+')" style="margin-top:4px">'+t+'</button>';};
@@ -28153,11 +28173,11 @@ window.QRFeuille=(function(){
     var d=r.data;
     if(!d.ok){presShow(d);return;}
     if(!d.done){presShow(d,'Déjà enregistré : rien n’a été ajouté.');return;}
-    endSession();ctxs.pub=null;P=null;
+    var kept=endSession();ctxs.pub=null;P=null;
     var out=d.done==='out';
     msg(out?'🏁':'✅',(out?'Départ':'Arrivée')+' enregistré'+(out?'':'e')+' à '+d.now,
       (out?'Bonne route ':'Bonne journée ')+esc(d.person)+' !'+(out?'':'<br>Scannez à nouveau ce QR code en repartant.'),
-      '<div style="margin-top:20px;text-align:left">'+presListHtml(d)+'</div><div style="font-size:13px;color:#7C9394;margin-top:16px">Vous êtes déconnecté(e). Vous pouvez fermer la page.</div>');
+      '<div style="margin-top:20px;text-align:left">'+presListHtml(d)+'</div><div style="font-size:13px;color:#7C9394;margin-top:16px">'+(kept?'📱 Ce téléphone vous reconnaît.':'Vous êtes déconnecté(e).')+' Vous pouvez fermer la page.</div>');
   }
 
   // ── Onglet « Présence » du site ──
@@ -28232,15 +28252,15 @@ window.QRFeuille=(function(){
     var h='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+(today?kpi(here,'Sur place maintenant','#15803D'):'')+kpi(left,today?'Partis':'Arrivée et départ pointés','#0F2A2C')+(warn?kpi(warn,'Pointage incomplet','#B45309'):'')+kpi(D.miss.length,today?'Pas encore pointé':'Pas pointé',D.miss.length?'#C8202F':'#0F2A2C')+'</div>';
     if(D.fer)h+='<div style="margin-bottom:10px"><span class="qrf-badge" style="background:#FEE2E2;color:#B91C1C">🎌 Jour férié · '+esc(D.fer)+'</span></div>';
     if(!D.names.length&&!D.miss.length)return h+'<div class="qrf-card" style="text-align:center;color:#5B7576;padding:30px">Aucun pointage '+(k>dayOf()?'pour l’instant.':'ce jour-là.')+'</div>';
-    h+='<div class="qrf-card" style="padding:0;overflow-x:auto"><table class="qrs-tbl"><thead><tr><th>PERSONNE</th><th>ARRIVÉE</th><th>DÉPART</th><th title="Entre l’arrivée et le départ, pauses comprises">TEMPS SUR PLACE</th><th>ÉTAT</th><th></th></tr></thead><tbody>';
+    h+='<div class="qrf-card" style="padding:0;overflow-x:auto"><table class="qrs-tbl"><thead><tr><th>PERSONNE</th><th>ARRIVÉE</th><th>DÉPART</th><th>ÉTAT</th><th></th></tr></thead><tbody>';
     D.names.forEach(function(nm){D.by[nm].forEach(function(r,i){
       var st=isHere(r)?['#DCFCE7','#15803D','● Sur place']:!r.t_out?['#FEF3C7','#B45309','⚠ Départ pas pointé']:!r.t_in?['#FEF3C7','#B45309','⚠ Arrivée pas pointée']:['#EEF3F3','#45605F','Parti(e)'];
       var tip=r.edited_by?'Corrigé par '+r.edited_by+' le '+fmtDT(r.edited_at)+((r.orig_in||r.orig_out)?' · pointé : '+(hmOf(r.orig_in)||'—')+' → '+(hmOf(r.orig_out)||'—'):' · ajouté à la main'):'';
-      h+='<tr><td style="font-weight:800">'+(i?'':esc(nm))+'</td><td style="font-size:15px;font-weight:800">'+(hmOf(r.t_in)||'—')+'</td><td style="font-size:15px;font-weight:800">'+(hmOf(r.t_out)||'—')+nextDay(r)+'</td><td>'+(durL(minsOf(r))||'—')+'</td>'
+      h+='<tr><td style="font-weight:800">'+(i?'':esc(nm))+'</td><td style="font-size:15px;font-weight:800">'+(hmOf(r.t_in)||'—')+'</td><td style="font-size:15px;font-weight:800">'+(hmOf(r.t_out)||'—')+nextDay(r)+'</td>'
         +'<td><span class="qrf-badge" style="background:'+st[0]+';color:'+st[1]+'">'+st[2]+'</span>'+(tip?'<span class="qrf-badge" style="background:#ECE6F0;color:#634A75;cursor:help" title="'+esc(tip)+'">✎ corrigé</span>':'')+(r.note?'<div style="font-size:12px;color:#5B7576">'+esc(r.note)+'</div>':'')+'</td>'
         +'<td style="text-align:right">'+(ed?'<button type="button" onclick="QRFeuille._presEdit('+q(r.id)+',\'\')" style="'+btnSt(false)+'">✎ Corriger</button>':'')+'</td></tr>';
     });});
-    D.miss.forEach(function(nm,i){h+='<tr><td style="font-weight:800">'+esc(nm)+'</td><td>—</td><td>—</td><td>—</td><td><span class="qrf-badge" style="background:'+(today?'#FEF3C7':'#FEE2E2')+';color:'+(today?'#B45309':'#B91C1C')+'">'+(today?'Pas encore pointé':'✕ Pas pointé')+'</span></td><td style="text-align:right">'+(ed?'<button type="button" onclick="QRFeuille._presEdit(\'\','+i+')" style="'+btnSt(false)+'">＋ Ajouter</button>':'')+'</td></tr>';});
+    D.miss.forEach(function(nm,i){h+='<tr><td style="font-weight:800">'+esc(nm)+'</td><td>—</td><td>—</td><td><span class="qrf-badge" style="background:'+(today?'#FEF3C7':'#FEE2E2')+';color:'+(today?'#B45309':'#B91C1C')+'">'+(today?'Pas encore pointé':'✕ Pas pointé')+'</span></td><td style="text-align:right">'+(ed?'<button type="button" onclick="QRFeuille._presEdit(\'\','+i+')" style="'+btnSt(false)+'">＋ Ajouter</button>':'')+'</td></tr>';});
     h+='</tbody></table></div>';
     if(D.off.length)h+='<div style="font-size:12.5px;color:#5B7576">Pas attendus ce jour-là : '+D.off.map(function(o){return esc(o.i+' '+o.nm+' ('+o.l+')');}).join(', ')+'</div>';
     return h;
@@ -28315,11 +28335,11 @@ window.QRFeuille=(function(){
     var PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight(),M=12,cols,rows=[],sub,name,edited=false;
     var K='#0F2A2C',G='#5B7576',R='#C8202F',A='#B45309';
       var D=presDay(k),w=PW-2*M;
-      cols=[['Personne',w*.33],['Arrivée',w*.13],['Départ',w*.17],['Temps sur place',w*.16],['Remarque',w*.21]];
+      cols=[['Personne',w*.36],['Arrivée',w*.15],['Départ',w*.19],['Remarque',w*.3]];
       D.names.forEach(function(nm){D.by[nm].forEach(function(r,i){var e=r.edited_by?' *':'';if(e)edited=true;
-        rows.push([{t:i?'':nm,b:1},{t:hmOf(r.t_in)||'-',b:1},{t:(hmOf(r.t_out)||'-')+nextDay(r),b:1},{t:durL(minsOf(r))||'-'},{t:[isHere(r)?'Sur place':!r.t_out?'Départ pas pointé':!r.t_in?'Arrivée pas pointée':'',r.note||''].filter(Boolean).join(' · ')+e,c:(!r.t_out&&!isHere(r))||!r.t_in?A:G}]);});});
-      D.miss.forEach(function(nm){rows.push([{t:nm,b:1},{t:'-'},{t:'-'},{t:'-'},k===dayOf()?{t:'Pas encore pointé',c:G}:{t:'Pas pointé',c:R}]);});
-      D.off.forEach(function(o){rows.push([{t:o.nm,b:1},{t:'-'},{t:'-'},{t:'-'},{t:o.l,c:G}]);});
+        rows.push([{t:i?'':nm,b:1},{t:hmOf(r.t_in)||'-',b:1},{t:(hmOf(r.t_out)||'-')+nextDay(r),b:1},{t:[isHere(r)?'Sur place':!r.t_out?'Départ pas pointé':!r.t_in?'Arrivée pas pointée':'',r.note||''].filter(Boolean).join(' · ')+e,c:(!r.t_out&&!isHere(r))||!r.t_in?A:G}]);});});
+      D.miss.forEach(function(nm){rows.push([{t:nm,b:1},{t:'-'},{t:'-'},k===dayOf()?{t:'Pas encore pointé',c:G}:{t:'Pas pointé',c:R}]);});
+      D.off.forEach(function(o){rows.push([{t:o.nm,b:1},{t:'-'},{t:'-'},{t:o.l,c:G}]);});
       sub=cap(dLong(k))+' - '+weekLblOf(k)+(D.fer?' - Férié ('+D.fer+')':'');name='Presence_'+k+'.pdf';
     var y=0,LH=4.6,now=new Date();
     var head=function(){
@@ -28343,7 +28363,7 @@ window.QRFeuille=(function(){
     if(!rows.length){doc.setTextColor(G);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Aucun pointage.',M+2,y+8);}
     var np=doc.getNumberOfPages();
     for(var p=1;p<=np;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(G);
-      doc.text(pt('Heures relevées par QR code. Temps sur place : de l’arrivée au départ, pauses comprises.'+(edited?'  * corrigé ou ajouté à la main.':'')),M,PH-8);doc.text('Page '+p+' / '+np,PW-M,PH-8,{align:'right'});}
+      doc.text(pt('Heures relevées par QR code.'+(edited?'  * corrigé ou ajouté à la main.':'')),M,PH-8);doc.text('Page '+p+' / '+np,PW-M,PH-8,{align:'right'});}
     return {doc:doc,name:name};
   }
 
@@ -28351,7 +28371,7 @@ window.QRFeuille=(function(){
     render:render,startPublic:startPublic,publish:publish,
     _presDo:_presDo,_presDate:_presDate,_presGo:_presGo,_presEdit:_presEdit,_presSave:_presSave,_presDel:_presDel,_presPdf:_presPdf,
     _set:_set,_tog:_tog,_veh:_veh,_addLine:_addLine,_delLine:_delLine,_lineAff:_lineAff,_line:_line,_lineSb:_lineSb,_copyDay:_copyDay,_ferOpen:_ferOpen,
-    _pubLogin:_pubLogin,_pubLogout:_pubLogout,_pubEnd:_pubEnd,_pubWeek:_pubWeek,_pubWeeks:chooseWeek,_pubDays:_pubDays,_pubDay:_pubDay,_pubRecap:_pubRecap,_pubSend:_pubSend,
+    _pubLogin:_pubLogin,_pubLogout:_pubLogout,_pubOther:_pubOther,_pubBack:_pubBack,_pubEnd:_pubEnd,_pubWeek:_pubWeek,_pubWeeks:chooseWeek,_pubDays:_pubDays,_pubDay:_pubDay,_pubRecap:_pubRecap,_pubSend:_pubSend,
     _tab:_tab,_pubNow:_pubNow,_print:_print,_copy:_copy,
     _idFilter:_idFilter,_idReload:_idReload,_idGen:_idGen,_idActive:_idActive,_idActiveO:_idActiveO,_idRelink:_idRelink,_idDel:_idDel,_credCopy:_credCopy,_credPrint:_credPrint,
     _reload:_reload,_wtog:_wtog,_open:_open,_close:_close,_validate:_validate,_unlock:_unlock,_delete:_delete,_revExpand:_revExpand,
