@@ -27185,7 +27185,7 @@ window.QRFeuille=(function(){
     await loadMe(s);
   }
   function loginScreen(err){
-    P=null;ctxs.pub=null;
+    _presAt=0;P=null;ctxs.pub=null;
     var own=telGet();
     pubEl().innerHTML='<div class="qrf"><div class="qrf-wrap">'
       +'<div class="qrf-hero"><div style="font-size:12px;font-weight:800;opacity:.85;letter-spacing:.6px">'+(PRES?'PRÉSENCE — ARRIVÉE / DÉPART':'FEUILLE D’HEURE')+'</div><div class="wk">Connexion</div><div class="sub">Avec l’identifiant et le mot de passe donnés par votre chef de chantier.</div></div>'
@@ -28140,22 +28140,28 @@ window.QRFeuille=(function(){
     return r;
   }
   // (22/12/2026, l'utilisateur : « quand il scanne ça dit Présent tout court, et quand il rescanne Départ confirmé ») LE SCAN POINTE
-  // TOUT SEUL : 1er scan = arrivée, suivant = départ, encore un = nouvelle arrivée. Deux protections :
-  //  - rescan dans les 5 minutes : rien n'est ajouté, le même message est réaffiché ;
-  //  - page rechargée ou rouverte par le téléphone (pas un scan) : rien n'est pointé tout seul, un bouton est proposé.
-  var _scan=(function(){try{var n=performance.getEntriesByType('navigation')[0];return n?n.type==='navigate':performance.navigation.type===0;}catch(x){return true;}})();
+  // TOUT SEUL : 1er scan = arrivée, suivant = départ, encore un = nouvelle arrivée. Protections (les plus légères possible : 5 minutes
+  // faisaient croire que le départ ne marchait pas) :
+  //  - même scan ouvert 2 fois en moins de 5 secondes : même message, rien d'ajouté ;
+  //  - réponse perdue (réseau) : on regarde d'abord si le pointage était passé, avant d'en faire un autre ;
+  //  - page rechargée ou rouverte par le téléphone (pas un scan) : un seul gros bouton, rien n'est pointé tout seul.
+  var LAST_KEY='qrfh_last',LOST_KEY='qrfh_lost',_presAt=0,_scan=(function(){try{var n=performance.getEntriesByType('navigation')[0];return n?n.type==='navigate':performance.navigation.type===0;}catch(x){return true;}})();
+  function presLs(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));}catch(x){}return null;}
   function minAgo(now,hm){if(!hm)return 9999;var m=function(s){var a=String(s).split(':');return +a[0]*60+ +a[1];};return (m(now)-m(hm)+1440)%1440;}
   // Pas d'équipe de nuit (l'utilisateur) : une arrivée restée ouverte un AUTRE jour = départ oublié, jamais un départ à faire
   function presOn(d){return d.state==='in'&&!!d.open&&d.open.day===d.day;}
-  // Pointage de moins de 5 minutes : {a:'in'|'out', t:'HH:MM'}, sinon null
+  // Rien à ajouter ? {a:'in'|'out', t:'HH:MM'} = déjà fait à l'instant, sinon null
   function presRecent(d){
-    if(presOn(d))return minAgo(d.now,d.open.in)<5?{a:'in',t:d.open.in}:null;
-    var l=(d.list||[])[(d.list||[]).length-1];
-    return l&&l.out&&minAgo(d.now,l.out)<5?{a:'out',t:l.out}:null;
+    var on=presOn(d),l=(d.list||[])[(d.list||[]).length-1],a=on?'in':'out',t=on?d.open.in:l&&l.out,now=Date.now();
+    if(!t)return null;
+    var z=telMine()?presLs(LAST_KEY):null,p=presLs(LOST_KEY);
+    if(z&&z.p===d.person&&z.a===a&&now>=z.at&&now-z.at<5000)return {a:a,t:t};
+    if(p&&p.p===d.person&&p.a===a&&now>=p.at&&now-p.at<300000&&minAgo(d.now,t)<=5)return {a:a,t:t};
+    return null;
   }
   // auto = true : juste après la connexion
   async function presMe(auto){
-    msg('⏳','Un instant…','');
+    _presAt=0;msg('⏳','Un instant…','');
     if(document.prerendering)await new Promise(function(ok){document.addEventListener('prerenderingchange',ok,{once:true});}); // page préparée d'avance par le navigateur
     var r=await presCall('state');
     if(!r||r.error||!r.data)return presFail(auto);
@@ -28164,6 +28170,7 @@ window.QRFeuille=(function(){
     if(telMine())telSet(getSess(),d.person);
     P={session:getSess(),person:d.person,weeks:[],wk:null,pres:d};
     var rec=presRecent(d);
+    presLs(LOST_KEY,null);
     if(rec){_scan=false;presOk(d,rec.a,rec.t);return;}
     if(!auto&&!_scan){presAsk(d);return;}
     await _presDo(presOn(d)?'out':'in',auto);
@@ -28174,26 +28181,37 @@ window.QRFeuille=(function(){
   }
   function presAsk(d){
     var on=presOn(d);
-    msg('🕒',d.person,on?'Présent depuis '+esc(d.open.in):'Pas encore pointé',
-      '<button type="button" class="qrf-btn" data-pres="1" onclick="QRFeuille._presDo('+q(on?'out':'in')+')" style="margin-top:24px;padding:22px 14px;font-size:22px;background:'+(on?'#9A3B33':'#15803D')+'">'+(on?'🏁 Je pars':'✅ Je suis présent')+'</button>'+logoutLink());
+    msg('🕒',d.person,on?'Arrivée à '+esc(d.open.in):'',
+      '<button type="button" class="qrf-btn" data-pres="1" onclick="QRFeuille._presDo('+q(on?'out':'in')+')" style="margin-top:24px;padding:22px 14px;font-size:22px;background:'+(on?'#9A3B33':'#15803D')+'">'+(on?'🏁 Confirmer mon départ':'✅ Je suis présent')+'</button>'+logoutLink());
   }
   async function _presDo(a,auto){
     if(_presDo._busy)return;_presDo._busy=true;
     document.querySelectorAll('[data-pres]').forEach(function(b){b.disabled=true;});
     var r=await presCall(a);_presDo._busy=false;
-    if(!r||r.error||!r.data)return presFail(auto);
+    if(!r||r.error||!r.data){presLs(LOST_KEY,{p:(P||{}).person,a:a,at:Date.now()});return presFail(auto);}
     var d=r.data;
     if(!d.ok){dropSess();loginScreen('Merci de vous reconnecter.');return;}
     _scan=false;
+    if(telMine())presLs(LAST_KEY,{p:d.person,a:a,at:Date.now()});
     presOk(d,a,d.now);
   }
   function presOk(d,a,t){
-    var kept=endSession(),out=a==='out';ctxs.pub=null;P=kept?{person:d.person,weeks:[],wk:null}:null;
+    var kept=endSession(),out=a==='out';_presAt=Date.now();ctxs.pub=null;P=kept?{person:d.person,weeks:[],wk:null}:null;
     pubEl().innerHTML='<div class="qrf"><div class="qrf-wrap" style="text-align:center;padding-top:60px"><div style="background:'+(out?'#9A3B33':'#15803D')+';color:#fff;border-radius:24px;padding:44px 16px">'
       +'<div style="font-size:64px;line-height:1">'+(out?'🏁':'✅')+'</div><div id="qrp-res" style="font-size:36px;font-weight:900;margin-top:14px">'+(out?'Départ confirmé':'Présent')+'</div>'
       +'<div style="font-size:18px;font-weight:700;margin-top:10px">'+esc(d.person)+' · '+esc(t)+'</div></div>'+(kept?logoutLink():'')+'</div></div>';
     top0();
   }
+  // Le téléphone remet devant une ancienne page « Présent » (plus d'1 minute) au lieu d'en ouvrir une neuve : elle propose le pointage suivant
+  async function presBack(){
+    if(!PRES||document.hidden||!_presAt||Date.now()-_presAt<60000)return;
+    if(!telMine()){_presAt=0;loginScreen('');return;}
+    var at=_presAt,r=await presCall('state'),d=r&&!r.error&&r.data;
+    if(!d||_presAt!==at)return; // pas de réseau : l'écran reste comme il est
+    if(!d.ok){dropSess();_presAt=0;loginScreen('Merci de vous reconnecter.');return;}
+    _presAt=0;P={session:getSess(),person:d.person,weeks:[],wk:null,pres:d};presAsk(d);
+  }
+  if(PRES){document.addEventListener('visibilitychange',presBack);window.addEventListener('pageshow',function(e){if(e.persisted)presBack();});}
 
   // ── Onglet « Présence » du site ──
   var V={d:'',rows:null,err:'',sig:'',ed:null,busy:false};
