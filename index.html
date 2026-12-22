@@ -27211,13 +27211,13 @@ window.QRFeuille=(function(){
     var r;try{r=await window.supa.rpc('qr_login',{p_login:login,p_pin:pin});}catch(e){r={error:e};}
     if(!r||r.error){loginScreen('Connexion impossible pour le moment (réseau ?). Réessayez dans un instant.');return;}
     var d=r.data||{};
-    if(d.ok&&d.session){setSess(d.session);if(_keep&&!telGet())telSet(d.session,d.person);_keep=false;await loadMe(d.session);return;}
+    if(d.ok&&d.session){setSess(d.session);if(_keep&&!telGet())telSet(d.session,d.person);_keep=false;await loadMe(d.session,true);return;}
     loginScreen(d.reason==='locked'?'Trop d’essais : réessayez dans 15 minutes.'
       :d.reason==='inactive'?'Votre accès est désactivé. Voyez votre chef de chantier.'
       :'Identifiant ou mot de passe incorrect.');
   }
-  async function loadMe(s){
-    if(PRES)return presMe();
+  async function loadMe(s,auto){
+    if(PRES)return presMe(auto);
     msg('⏳','Chargement…','');
     var r;try{r=await window.supa.rpc('qr_me',{p_session:s,p_weeks:reqWeeks()});}catch(e){r={error:e};}
     if(!r||r.error||!r.data){msg('⚠️','Service indisponible','Le formulaire ne peut pas être chargé pour le moment.','<button type="button" class="qrf-btn" style="margin-top:20px" onclick="QRFeuille.startPublic()">Réessayer</button>');return;}
@@ -28139,45 +28139,60 @@ window.QRFeuille=(function(){
     try{r=await Promise.race([window.supa.rpc('qr_badge',{p_session:s,p_action:action}),new Promise(function(x,no){setTimeout(function(){no(new Error('délai dépassé'));},20000);})]);}catch(e){r={error:e};}
     return r;
   }
-  async function presMe(){
-    msg('⏳','Chargement…','');
-    var r=await presCall('state');
-    if(!r||r.error||!r.data){msg('⚠️','Service indisponible','La page de présence ne peut pas être chargée pour le moment.','<button type="button" class="qrf-btn" style="margin-top:20px" onclick="QRFeuille.startPublic()">Réessayer</button>');return;}
-    presShow(r.data);
+  // (22/12/2026, l'utilisateur : « quand il scanne ça dit Présent tout court, et quand il rescanne Départ confirmé ») LE SCAN POINTE
+  // TOUT SEUL : 1er scan = arrivée, suivant = départ, encore un = nouvelle arrivée. Deux protections :
+  //  - rescan dans les 5 minutes : rien n'est ajouté, le même message est réaffiché ;
+  //  - page rechargée ou rouverte par le téléphone (pas un scan) : rien n'est pointé tout seul, un bouton est proposé.
+  var _scan=(function(){try{var n=performance.getEntriesByType('navigation')[0];return n?n.type==='navigate':performance.navigation.type===0;}catch(x){return true;}})();
+  function minAgo(now,hm){if(!hm)return 9999;var m=function(s){var a=String(s).split(':');return +a[0]*60+ +a[1];};return (m(now)-m(hm)+1440)%1440;}
+  // Pas d'équipe de nuit (l'utilisateur) : une arrivée restée ouverte un AUTRE jour = départ oublié, jamais un départ à faire
+  function presOn(d){return d.state==='in'&&!!d.open&&d.open.day===d.day;}
+  // Pointage de moins de 5 minutes : {a:'in'|'out', t:'HH:MM'}, sinon null
+  function presRecent(d){
+    if(presOn(d))return minAgo(d.now,d.open.in)<5?{a:'in',t:d.open.in}:null;
+    var l=(d.list||[])[(d.list||[]).length-1];
+    return l&&l.out&&minAgo(d.now,l.out)<5?{a:'out',t:l.out}:null;
   }
-  function presShow(d,err){
+  // auto = true : juste après la connexion
+  async function presMe(auto){
+    msg('⏳','Un instant…','');
+    if(document.prerendering)await new Promise(function(ok){document.addEventListener('prerenderingchange',ok,{once:true});}); // page préparée d'avance par le navigateur
+    var r=await presCall('state');
+    if(!r||r.error||!r.data)return presFail(auto);
+    var d=r.data;
     if(!d.ok){dropSess();loginScreen('Merci de vous reconnecter.');return;}
     if(telMine())telSet(getSess(),d.person);
     P={session:getSess(),person:d.person,weeks:[],wk:null,pres:d};
-    var B=function(a,ic,t,s,bg){return '<button type="button" class="qrf-btn" data-pres="'+a+'" onclick="QRFeuille._presDo('+q(a)+')" style="background:'+bg+';padding:22px 14px;margin-bottom:12px"><span style="display:block;font-size:24px;font-weight:900">'+ic+' '+t+'</span><span style="display:block;font-size:14px;font-weight:600;opacity:.9;margin-top:4px">'+s+'</span></button>';};
-    var B2=function(a,t){return '<button type="button" class="qrf-btn2" data-pres="'+a+'" onclick="QRFeuille._presDo('+q(a)+')" style="margin-top:4px">'+t+'</button>';};
-    var IN='#15803D',OUT='#9A3B33',body='',old=d.open&&d.open.day!==d.day;
-    if(d.state==='none')body=B('in','✅','J’arrive','Enregistrer mon heure d’arrivée',IN)+B2('out','Je pars (j’ai oublié de pointer en arrivant)');
-    else if(d.state==='in'&&!old)body=B('out','🏁','Je pars','Enregistrer mon heure de départ',OUT);
-    else if(d.state==='in')body=B('out','🏁','Je pars','Arrivée du '+ddmmK(d.open.day)+' à '+esc(d.open.in),OUT)+B2('in','J’arrive (j’ai oublié de pointer mon départ la dernière fois)');
-    else body=B2('in','↩ Je reviens (nouvelle arrivée)')+'<button type="button" class="qrf-btn" style="margin-top:12px" onclick="QRFeuille._pubEnd()">Terminer</button>';
-    pubEl().innerHTML='<div class="qrf"><div class="qrf-wrap"><div class="qrf-hero"><div style="font-size:12px;font-weight:800;opacity:.85;letter-spacing:.6px">PRÉSENCE</div><div class="wk" style="font-size:26px">Bonjour '+esc(d.person)+'</div><div class="sub">'+esc(cap(dLong(d.day)))+' · il est '+esc(d.now)+'</div></div>'
-      +(err?'<div class="qrf-err">'+err+'</div>':'')+presListHtml(d)+body+logoutLink()+'</div></div>';
-    top0();
+    var rec=presRecent(d);
+    if(rec){_scan=false;presOk(d,rec.a,rec.t);return;}
+    if(!auto&&!_scan){presAsk(d);return;}
+    await _presDo(presOn(d)?'out':'in',auto);
   }
-  function presListHtml(d){
-    if(!(d.list||[]).length)return '';
-    return '<div class="qrf-card"><div class="qrf-lbl">AUJOURD’HUI</div>'+d.list.map(function(x){return '<div style="display:flex;gap:18px;font-size:17px;font-weight:800;padding:4px 0"><span>Arrivée '+(x.in||'—')+'</span><span>Départ '+(x.out||'—')+'</span></div>';}).join('')+'</div>';
+  function presFail(auto){
+    if(auto)_scan=true; // « Réessayer » repointe tout seul
+    msg('⚠️','Pas enregistré','Problème de réseau. Touchez « Réessayer ».','<button type="button" class="qrf-btn" style="margin-top:20px" onclick="QRFeuille.startPublic()">Réessayer</button>');
   }
-  async function _presDo(a){
+  function presAsk(d){
+    var on=presOn(d);
+    msg('🕒',d.person,on?'Présent depuis '+esc(d.open.in):'Pas encore pointé',
+      '<button type="button" class="qrf-btn" data-pres="1" onclick="QRFeuille._presDo('+q(on?'out':'in')+')" style="margin-top:24px;padding:22px 14px;font-size:22px;background:'+(on?'#9A3B33':'#15803D')+'">'+(on?'🏁 Je pars':'✅ Je suis présent')+'</button>'+logoutLink());
+  }
+  async function _presDo(a,auto){
     if(_presDo._busy)return;_presDo._busy=true;
-    var prev=P&&P.pres;
     document.querySelectorAll('[data-pres]').forEach(function(b){b.disabled=true;});
     var r=await presCall(a);_presDo._busy=false;
-    if(!r||r.error||!r.data){presShow(prev,'⚠ <b>PAS ENREGISTRÉ</b> : problème de réseau. Réessayez.');return;}
+    if(!r||r.error||!r.data)return presFail(auto);
     var d=r.data;
-    if(!d.ok){presShow(d);return;}
-    if(!d.done){presShow(d,'Déjà enregistré : rien n’a été ajouté.');return;}
-    var kept=endSession();ctxs.pub=null;P=null;
-    var out=d.done==='out';
-    msg(out?'🏁':'✅',(out?'Départ':'Arrivée')+' enregistré'+(out?'':'e')+' à '+d.now,
-      (out?'Bonne route ':'Bonne journée ')+esc(d.person)+' !'+(out?'':'<br>Scannez à nouveau ce QR code en repartant.'),
-      '<div style="margin-top:20px;text-align:left">'+presListHtml(d)+'</div><div style="font-size:13px;color:#7C9394;margin-top:16px">'+(kept?'📱 Ce téléphone vous reconnaît.':'Vous êtes déconnecté(e).')+' Vous pouvez fermer la page.</div>');
+    if(!d.ok){dropSess();loginScreen('Merci de vous reconnecter.');return;}
+    _scan=false;
+    presOk(d,a,d.now);
+  }
+  function presOk(d,a,t){
+    var kept=endSession(),out=a==='out';ctxs.pub=null;P=kept?{person:d.person,weeks:[],wk:null}:null;
+    pubEl().innerHTML='<div class="qrf"><div class="qrf-wrap" style="text-align:center;padding-top:60px"><div style="background:'+(out?'#9A3B33':'#15803D')+';color:#fff;border-radius:24px;padding:44px 16px">'
+      +'<div style="font-size:64px;line-height:1">'+(out?'🏁':'✅')+'</div><div id="qrp-res" style="font-size:36px;font-weight:900;margin-top:14px">'+(out?'Départ confirmé':'Présent')+'</div>'
+      +'<div style="font-size:18px;font-weight:700;margin-top:10px">'+esc(d.person)+' · '+esc(t)+'</div></div>'+(kept?logoutLink():'')+'</div></div>';
+    top0();
   }
 
   // ── Onglet « Présence » du site ──
@@ -28230,8 +28245,13 @@ window.QRFeuille=(function(){
     out.names.sort(f);out.miss.sort(f);out.off.sort(f);
     return out;
   }
-  function isHere(r){return !!r.t_in&&!r.t_out&&Date.now()-Date.parse(r.t_in)<14*3600e3;}
-  function nextDay(r){return r.t_in&&r.t_out&&dayOf(r.t_out)!==dayOf(r.t_in)?' (+1 j)':'';}
+  function isHere(r){return !!r.t_in&&!r.t_out&&r.day===dayOf();}
+  // Parti(e) sans scanner (22/12/2026, l'utilisateur) : dès le lendemain, départ compté à 18:00 avec la mention de l'oubli.
+  // Calculé à l'affichage, jamais écrit dans la base : « ✎ Corriger » met la vraie heure.
+  var OUT_DEF='18:00';
+  function autoOut(r){return !!r.t_in&&!r.t_out&&r.day<dayOf()&&hmOf(r.t_in)<OUT_DEF;}
+  function outLbl(r){return autoOut(r)?OUT_DEF:hmOf(r.t_out);}
+  function outPlus1(r){return r.t_in&&r.t_out&&dayOf(r.t_out)!==dayOf(r.t_in)?' (+1 j)':'';}
   function weekLblOf(k){var w=_weekOfDate(pD(k));return 'Semaine '+isoWeekOf(w)+' · '+isoYearOf(w);}
   function presHtml(){
     var k=vDay(),ed=canEdit();
@@ -28249,14 +28269,14 @@ window.QRFeuille=(function(){
     var D=presDay(k),today=k===dayOf(),here=0,left=0,warn=0;
     D.names.forEach(function(nm){var l=D.by[nm];if(l.some(isHere))here++;else if(l.some(function(r){return !r.t_out||!r.t_in;}))warn++;else left++;});
     var kpi=function(n,l,c){return '<div class="qrf-card" style="margin:0;padding:12px 16px;flex:1;min-width:130px"><div style="font-size:24px;font-weight:900;color:'+c+'">'+n+'</div><div style="font-size:11.5px;font-weight:700;color:#5B7576">'+l+'</div></div>';};
-    var h='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+(today?kpi(here,'Sur place maintenant','#15803D'):'')+kpi(left,today?'Partis':'Arrivée et départ pointés','#0F2A2C')+(warn?kpi(warn,'Pointage incomplet','#B45309'):'')+kpi(D.miss.length,today?'Pas encore pointé':'Pas pointé',D.miss.length?'#C8202F':'#0F2A2C')+'</div>';
+    var h='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+(today?kpi(here,'Sur place maintenant','#15803D'):'')+kpi(left,today?'Partis':'Arrivée et départ pointés','#0F2A2C')+(warn?kpi(warn,'Oubli de scanner','#B45309'):'')+kpi(D.miss.length,today?'Pas encore pointé':'Pas pointé',D.miss.length?'#C8202F':'#0F2A2C')+'</div>';
     if(D.fer)h+='<div style="margin-bottom:10px"><span class="qrf-badge" style="background:#FEE2E2;color:#B91C1C">🎌 Jour férié · '+esc(D.fer)+'</span></div>';
     if(!D.names.length&&!D.miss.length)return h+'<div class="qrf-card" style="text-align:center;color:#5B7576;padding:30px">Aucun pointage '+(k>dayOf()?'pour l’instant.':'ce jour-là.')+'</div>';
     h+='<div class="qrf-card" style="padding:0;overflow-x:auto"><table class="qrs-tbl"><thead><tr><th>PERSONNE</th><th>ARRIVÉE</th><th>DÉPART</th><th>ÉTAT</th><th></th></tr></thead><tbody>';
     D.names.forEach(function(nm){D.by[nm].forEach(function(r,i){
-      var st=isHere(r)?['#DCFCE7','#15803D','● Sur place']:!r.t_out?['#FEF3C7','#B45309','⚠ Départ pas pointé']:!r.t_in?['#FEF3C7','#B45309','⚠ Arrivée pas pointée']:['#EEF3F3','#45605F','Parti(e)'];
+      var st=isHere(r)?['#DCFCE7','#15803D','● Sur place']:!r.t_out?['#FEF3C7','#B45309','⚠ Oubli de scanner le départ']:!r.t_in?['#FEF3C7','#B45309','⚠ Oubli de scanner l’arrivée']:['#EEF3F3','#45605F','Parti(e)'];
       var tip=r.edited_by?'Corrigé par '+r.edited_by+' le '+fmtDT(r.edited_at)+((r.orig_in||r.orig_out)?' · pointé : '+(hmOf(r.orig_in)||'—')+' → '+(hmOf(r.orig_out)||'—'):' · ajouté à la main'):'';
-      h+='<tr><td style="font-weight:800">'+(i?'':esc(nm))+'</td><td style="font-size:15px;font-weight:800">'+(hmOf(r.t_in)||'—')+'</td><td style="font-size:15px;font-weight:800">'+(hmOf(r.t_out)||'—')+nextDay(r)+'</td>'
+      h+='<tr><td style="font-weight:800">'+(i?'':esc(nm))+'</td><td style="font-size:15px;font-weight:800">'+(hmOf(r.t_in)||'—')+'</td><td style="font-size:15px;font-weight:800'+(autoOut(r)?';color:#B45309" title="Heure mise automatiquement : la personne n’a pas scanné en partant':'')+'">'+(outLbl(r)||'—')+outPlus1(r)+'</td>'
         +'<td><span class="qrf-badge" style="background:'+st[0]+';color:'+st[1]+'">'+st[2]+'</span>'+(tip?'<span class="qrf-badge" style="background:#ECE6F0;color:#634A75;cursor:help" title="'+esc(tip)+'">✎ corrigé</span>':'')+(r.note?'<div style="font-size:12px;color:#5B7576">'+esc(r.note)+'</div>':'')+'</td>'
         +'<td style="text-align:right">'+(ed?'<button type="button" onclick="QRFeuille._presEdit('+q(r.id)+',\'\')" style="'+btnSt(false)+'">✎ Corriger</button>':'')+'</td></tr>';
     });});
@@ -28296,7 +28316,7 @@ window.QRFeuille=(function(){
     var ti=a?(r&&a===hmOf(r.t_in)?r.t_in:parisISO(day,a)):null,to=null;
     if(b){
       if(r&&b===hmOf(r.t_out)&&(!ti||Date.parse(r.t_out)>Date.parse(ti)))to=r.t_out;
-      else{var nx=a&&b<a;if(nx&&!confirm('Le départ ('+b+') est avant l’arrivée ('+a+').\n\nLa personne est-elle partie le LENDEMAIN à '+b+' ?'))return;to=parisISO(nx?addD(day,1):day,b);}
+      else{if(a&&b<a)return er('Le départ est avant l’arrivée.');to=parisISO(day,b);}
     }
     if((ti&&Date.parse(ti)>Date.now()+60000)||(to&&Date.parse(to)>Date.now()+60000))return er('Cette heure n’est pas encore passée.');
     var who=(typeof CURRENT_USER!=='undefined'&&CURRENT_USER&&CURRENT_USER.email)||'',p={note:note},ch=false;
@@ -28332,12 +28352,12 @@ window.QRFeuille=(function(){
   }
   function presPdfDoc(){
     var k=vDay(),doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
-    var PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight(),M=12,cols,rows=[],sub,name,edited=false;
+    var PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight(),M=12,cols,rows=[],sub,name,edited=false,forgot=false;
     var K='#0F2A2C',G='#5B7576',R='#C8202F',A='#B45309';
       var D=presDay(k),w=PW-2*M;
       cols=[['Personne',w*.36],['Arrivée',w*.15],['Départ',w*.19],['Remarque',w*.3]];
-      D.names.forEach(function(nm){D.by[nm].forEach(function(r,i){var e=r.edited_by?' *':'';if(e)edited=true;
-        rows.push([{t:i?'':nm,b:1},{t:hmOf(r.t_in)||'-',b:1},{t:(hmOf(r.t_out)||'-')+nextDay(r),b:1},{t:[isHere(r)?'Sur place':!r.t_out?'Départ pas pointé':!r.t_in?'Arrivée pas pointée':'',r.note||''].filter(Boolean).join(' · ')+e,c:(!r.t_out&&!isHere(r))||!r.t_in?A:G}]);});});
+      D.names.forEach(function(nm){D.by[nm].forEach(function(r,i){var e=r.edited_by?' *':'';if(e)edited=true;if(autoOut(r))forgot=true;
+        rows.push([{t:i?'':nm,b:1},{t:hmOf(r.t_in)||'-',b:1},{t:(outLbl(r)||'-')+outPlus1(r),b:1,c:autoOut(r)?A:''},{t:[isHere(r)?'Sur place':!r.t_out?'Oubli de scanner le départ':!r.t_in?'Oubli de scanner l’arrivée':'',r.note||''].filter(Boolean).join(' · ')+e,c:(!r.t_out&&!isHere(r))||!r.t_in?A:G}]);});});
       D.miss.forEach(function(nm){rows.push([{t:nm,b:1},{t:'-'},{t:'-'},k===dayOf()?{t:'Pas encore pointé',c:G}:{t:'Pas pointé',c:R}]);});
       D.off.forEach(function(o){rows.push([{t:o.nm,b:1},{t:'-'},{t:'-'},{t:o.l,c:G}]);});
       sub=cap(dLong(k))+' - '+weekLblOf(k)+(D.fer?' - Férié ('+D.fer+')':'');name='Presence_'+k+'.pdf';
@@ -28363,7 +28383,7 @@ window.QRFeuille=(function(){
     if(!rows.length){doc.setTextColor(G);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Aucun pointage.',M+2,y+8);}
     var np=doc.getNumberOfPages();
     for(var p=1;p<=np;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(G);
-      doc.text(pt('Heures relevées par QR code.'+(edited?'  * corrigé ou ajouté à la main.':'')),M,PH-8);doc.text('Page '+p+' / '+np,PW-M,PH-8,{align:'right'});}
+      doc.text(pt('Heures relevées par QR code.'+(forgot?' Oubli de scanner en partant : départ compté à '+OUT_DEF+'.':'')+(edited?'  * corrigé ou ajouté à la main.':'')),M,PH-8);doc.text('Page '+p+' / '+np,PW-M,PH-8,{align:'right'});}
     return {doc:doc,name:name};
   }
 
