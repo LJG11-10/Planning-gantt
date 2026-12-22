@@ -5555,13 +5555,19 @@ function _chantierBudget(p){
 }
 function _phLimited(){try{if(CURRENT_ROLE==='admin')return false;var p=CURRENT_PERMISSIONS.phx_lim;return !!(p&&p.can_view);}catch(e){return false;}}
 function _phOK(pk){if(!_phLimited())return true;var p=CURRENT_PERMISSIONS['phx_'+_phCat(pk)];return !!(p&&p.can_view);}
-function _phGuardId(id){try{var r=D().find(function(x){return x.id===id;});if(r&&!_phOK(r.pk)){_phDenied();return true;}}catch(e){}return false;}
-function _phGuardPk(pk){if(pk&&!_phOK(pk)){_phDenied();return true;}return false;}
-function _phDenied(){var t='🔒 Cette phase ne fait pas partie des phases de votre rôle : lecture seule.';if(typeof gsToast==='function')gsToast(t);else alert(t);}
+// (21/12/2026, demande de l'utilisateur) rôle « Automatisme » : il modifie SES tâches (phase Automatisme) dans l'Avancement
+// et le GANTT ; les autres phases sont en lecture seule pour lui (comme une phase hors des phases d'un rôle).
+function _autRole(){try{return CURRENT_ROLE==='automatisme';}catch(e){return false;}}
+function _phEdLim(){return _phLimited()||_autRole();}
+function _phEd(pk){if(!_phOK(pk))return false;if(_autRole())return _phCat(pk)==='AUTOMATISME';return true;}
+function _phGuardId(id){try{var r=D().find(function(x){return x.id===id;});if(r&&!_phEd(r.pk)){_phDenied();return true;}}catch(e){}return false;}
+function _phGuardPk(pk){if(pk&&!_phEd(pk)){_phDenied();return true;}return false;}
+function _phDenied(){var t=_autRole()?'🔒 Vous pouvez modifier seulement la phase Automatisme : les autres phases sont en lecture seule.':'🔒 Cette phase ne fait pas partie des phases de votre rôle : lecture seule.';if(typeof gsToast==='function')gsToast(t);else alert(t);}
 function _peutChangerStatut(r){
   if(_affRO())return false; // affaire archivée : lecture seule
-  if(_phLimited())return _phOK(r&&r.pk); // phases du rôle : elles remplacent la règle « Chantier seulement »
+  if(_phLimited())return _phEd(r&&r.pk); // phases du rôle : elles remplacent la règle « Chantier seulement »
   if(_peutStatutToutesActivites())return true;
+  if(_autRole())return _phCat(r&&r.pk)==='AUTOMATISME'; // (21/12/2026) l'automaticien : ses tâches Automatisme (avant : Chantier)
   return !!(r&&r.pk&&r.pk.indexOf('CHANTIER')===0);
 }
 // ══ Rôles créés dans Gestion des droits (12/10/2026, demande de l'utilisateur) ══
@@ -5715,8 +5721,7 @@ function applyRoleRestrictions() {
     });
     // Masquer les boutons de gestion d'affaires (créer, supprimer, renommer)
     document.querySelectorAll('.btn-np,.btn-da,[onclick*="openModal"],[onclick="openRenameModal()"]').forEach(function(b){b.style.display='none';});
-    // Masquer l'éditeur de planning (structure phases/tâches)
-    document.querySelectorAll('[onclick="openPlanEditor()"]').forEach(function(b){b.style.display='none';});
+    // (21/12/2026) « Modifier la structure » autorisé (droit « Planning » Modifier) : seulement dans la phase Automatisme (_phEd)
     // Masquer l'export de données brutes (Planning interne et client restent autorisés)
     document.querySelectorAll('[onclick*="exportData"]').forEach(function(b){b.style.display='none';});
     // Masquer Fortuit et Rappels
@@ -5950,6 +5955,17 @@ function isoWeekOf(w){
   var week1=new Date(date.getFullYear(),0,4);
   return 1+Math.round((_daysBetween(week1,date)-3+((week1.getDay()+6)%7))/7);
 }
+// Année de la semaine ISO (celle du jeudi) : S1 du 4 janvier 2027 → 2027, S53 du 28 décembre 2026 → 2026.
+function isoYearOf(w){return weekDayToDate(w,3).getFullYear();}
+// <option> de toutes les semaines du site (n° ISO), groupées par année : 2026, 2027, début 2028
+function weekOptsByYear(sel){
+  var h='',cy=null,t=TODAY;
+  for(var w=1;w<=GANTT_WIDE_WEEKS;w++){
+    var y=isoYearOf(w);if(y!==cy){h+=(cy!==null?'</optgroup>':'')+'<optgroup label="'+y+'">';cy=y;}
+    h+='<option value="'+w+'"'+(w===sel?' selected':'')+'>S'+isoWeekOf(w)+' — '+fmt(wkD(w))+'/'+wkD(w).getFullYear()+(t&&t.w===w?' (en cours)':'')+'</option>';
+  }
+  return h+'</optgroup>';
+}
 // ── Date de début / fin du projet, calculées à partir de la 1ère et la
 // dernière barre (Prévu ou Réel) posée sur le GANTT ──────────────────
 function computeAffaireDateRange(){
@@ -6041,7 +6057,7 @@ function dateToWkDay(iso){
   // Même base que wkD() : W1_2025 = lundi 5 janvier 2026
   const base=new Date(W1_2025.getFullYear(),W1_2025.getMonth(),W1_2025.getDate());
   const diffDays=_daysBetween(base,dt);
-  const w=Math.min(52,Math.max(1,Math.floor(diffDays/7)+1));
+  const w=Math.min(GANTT_WIDE_WEEKS,Math.max(1,Math.floor(diffDays/7)+1));
   const wd=dt.getDay(); // 0=Sun,1=Mon...5=Fri,6=Sat
   const d=wd===0?4:wd===6?4:Math.max(0,Math.min(4,wd-1));
   const h=dt.getHours()+dt.getMinutes()/60;
@@ -6055,14 +6071,14 @@ function updActFromDate(id,field,isoVal){
     r.s=wdh.w;r.sPrev=wdh.w;r.dStart=wdh.d;r.hStart=Math.round(wdh.h*2)/2;
     const dur=r.dDur!=null?r.dDur:1;
     const total=wdh.d+(dur-1);
-    r.e=Math.min(52,wdh.w+Math.floor(total/5));r.ePrev=r.e;r.dEnd=total%5;
+    r.e=Math.min(GANTT_WIDE_WEEKS,wdh.w+Math.floor(total/5));r.ePrev=r.e;r.dEnd=total%5;
     if(!r.sReel||r.sReel===1)r.sReel=r.s;if(!r.eReel||r.eReel===1)r.eReel=r.e;
   } else {
     r._isoR=isoVal;  // save raw ISO
     r.sReel=wdh.w;r.dStartR=wdh.d;r.hStartR=Math.round(wdh.h*2)/2;
     const dur=r.dDurR!=null?r.dDurR:(r.dDur!=null?r.dDur:1);
     const total=wdh.d+(dur-1);
-    r.eReel=Math.min(52,wdh.w+Math.floor(total/5));
+    r.eReel=Math.min(GANTT_WIDE_WEEKS,wdh.w+Math.floor(total/5));
   }
   saveNow();
   // Refresh GANTT bars
@@ -7489,7 +7505,7 @@ function dbEquipe(){
     +'<div style="font-size:14px;font-weight:800;color:var(--tx)">'+wkLabel
     +(TODAY&&TODAY.w===selWk?' <span style="background:var(--ac);color:#fff;border-radius:10px;padding:2px 10px;font-size:11px;font-weight:700">Cette semaine</span>':'')
     +'</div>'
-    +'<button onclick="window._eqWk=Math.min(52,window._eqWk+1);_dbEquipeRefresh()" style="padding:6px 12px;border-radius:var(--r);border:1px solid var(--bd);background:var(--bg2);cursor:pointer;font-weight:700;font-size:14px">&#8250;</button>'
+    +'<button onclick="window._eqWk=Math.min(GANTT_WIDE_WEEKS,window._eqWk+1);_dbEquipeRefresh()" style="padding:6px 12px;border-radius:var(--r);border:1px solid var(--bd);background:var(--bg2);cursor:pointer;font-weight:700;font-size:14px">&#8250;</button>'
     +(TODAY?'<button onclick="window._eqWk=TODAY.w;_dbEquipeRefresh()" style="padding:6px 12px;border-radius:var(--r);border:1px solid var(--bd);background:var(--bg2);cursor:pointer;font-size:11px;font-weight:700;margin-left:8px">Auj.</button>':'')
     +'<div style="margin-left:auto;font-size:11px;color:var(--tx3)">'+personOrder.length+' personne'+(personOrder.length>1?'s':'')+'</div>'
     +'</div>';
@@ -9037,7 +9053,7 @@ function deleteFortuit(aff,idx){
       act.hReel=Math.max(0,Math.round(((act.hReel||0)-durDays*hj)*10)/10);
       var sR=act.sReel||act.s;
       if(act.dDurR>0)
-        act.eReel=Math.min(52,sR+Math.floor((act.dDurR-1)/5));
+        act.eReel=Math.min(GANTT_WIDE_WEEKS,sR+Math.floor((act.dDurR-1)/5));
     }
   }
 
@@ -10442,8 +10458,10 @@ function downloadPlanning(mode){
   // cours (TODAY) est surlignée automatiquement par buildGanttHalf.
   var ganttPage=mode==='client'
     ?'<div class="gantt-page">'+buildGanttHalf(_ganttSpanFrom,_ganttSpanTo,'GANTT — toutes les semaines')+'</div>'
-    :'<div class="gantt-page">'+buildGanttHalf(PLANNING_YEAR_OFFSET+1,PLANNING_YEAR_OFFSET+26,'GANTT S1 → S26 (Janvier – Juin)')+'</div>'
-     +'<div class="gantt-page">'+buildGanttHalf(PLANNING_YEAR_OFFSET+27,PLANNING_YEAR_OFFSET+52,'GANTT S27 → S52 (Juillet – Décembre)')+'</div>';
+    :(function(){ // une page par demi-année ; 2026 toujours, puis 2027… s'il y a des barres
+      var h='';for(var a=1;a===1||a<=Math.max(52,_tw);a+=26)h+='<div class="gantt-page">'+buildGanttHalf(a,a+25,'GANTT S'+isoWeekOf(a)+' '+isoYearOf(a)+' → S'+isoWeekOf(a+25)+' '+isoYearOf(a+25))+'</div>';
+      return h;
+    })();
   var _ganttPageSizeCss=mode==='client'?'A3 landscape':'A4 landscape';
   // Largeur imprimable exacte (papier moins les marges de 7mm de chaque
   // côté) — en millimètres, sans ambiguïté possible avec un pourcentage qui
@@ -10858,7 +10876,7 @@ function renderPlanningReunionTab(){
 function dbBuildPlanningGrid(){
   var grid=document.getElementById('db-grid');
   if(!grid){setTimeout(dbBuildPlanningGrid,50);return;}
-  if(!window._dbwk)window._dbwk=TODAY?TODAY.w+1:2;
+  if(!window._dbwk)window._dbwk=Math.max(1,Math.min(GANTT_WIDE_WEEKS,_weekOfDate(new Date())+1));
   var selWk=window._dbwk;
   if(!STORE.weekPlan)STORE.weekPlan={};
   if(!STORE.weekPlan[selWk])STORE.weekPlan[selWk]={};
@@ -11219,7 +11237,7 @@ function dbBuildPlanningGrid(){
     dbBuildPlanningGrid();
   };
   var dLun=weekDayToDate(selWk,0);
-  var wkLbl='S'+isoWeekOf(selWk)+(dLun?' - du '+dLun.toLocaleDateString('fr-FR',{day:'2-digit',month:'long'}):'');
+  var wkLbl='S'+isoWeekOf(selWk)+(dLun?' - du '+dLun.toLocaleDateString('fr-FR',{day:'2-digit',month:'long',year:'numeric'}):'');
   var persons=getAllPersons();
   // Regrouper les personnes masquées tout en bas — évite les lignes "Masqué"
   // dispersées au milieu du tableau (visible seulement pour la partie personne,
@@ -11256,8 +11274,8 @@ function dbBuildPlanningGrid(){
   // (21/12/2026, demande de l'utilisateur) choix de la semaine juste à droite du titre ; Imprimer / Télécharger restent à droite
   html+='<div style="display:flex;align-items:center;gap:6px;margin-left:28px">';
   html+='<button onclick="window._dbwk=Math.max(1,window._dbwk-1);window._wpExtra={};dbBuildPlanningGrid()" style="padding:5px 11px;border-radius:var(--r);border:1px solid var(--bd);background:var(--bg3);cursor:pointer;font-size:15px">&lsaquo;</button>';
-  html+='<span style="font-size:13px;font-weight:800;color:var(--ac);min-width:170px;text-align:center">'+wkLbl+'</span>';
-  html+='<button onclick="window._dbwk=Math.min(52,window._dbwk+1);window._wpExtra={};dbBuildPlanningGrid()" style="padding:5px 11px;border-radius:var(--r);border:1px solid var(--bd);background:var(--bg3);cursor:pointer;font-size:15px">&rsaquo;</button>';
+  html+='<span style="font-size:13px;font-weight:800;color:var(--ac);min-width:210px;text-align:center">'+wkLbl+'</span>';
+  html+='<button onclick="window._dbwk=Math.min(GANTT_WIDE_WEEKS,window._dbwk+1);window._wpExtra={};dbBuildPlanningGrid()" style="padding:5px 11px;border-radius:var(--r);border:1px solid var(--bd);background:var(--bg3);cursor:pointer;font-size:15px">&rsaquo;</button>';
   html+='</div><div style="margin-left:auto;display:flex;align-items:center;gap:6px">';
   html+='<button onclick="dbDownloadWeek()" style="padding:5px 11px;border-radius:var(--r);border:1px solid var(--bd);background:var(--bg3);cursor:pointer;font-size:11px;font-weight:700;font-family:inherit;color:var(--tx2)">&#128247; Imprimer</button>'
   +'<button onclick="dbDownloadWeek(\'download\')" style="padding:5px 11px;border-radius:var(--r);border:1px solid var(--ac);background:var(--ac);cursor:pointer;font-size:11px;font-weight:700;font-family:inherit;color:#fff">&#128229; T&eacute;l&eacute;charger</button>';
@@ -11436,7 +11454,7 @@ function dbBuildPlanningGrid(){
   grid.innerHTML=html;
 }
 function dbDownloadWeek(dlMode){
-  if(!window._dbwk)window._dbwk=TODAY?TODAY.w+1:2;
+  if(!window._dbwk)window._dbwk=Math.max(1,Math.min(GANTT_WIDE_WEEKS,_weekOfDate(new Date())+1));
   var selWk=window._dbwk;
   var DN=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
   var personMap={};
@@ -11611,7 +11629,7 @@ function dbDownloadWeek(dlMode){
     var blob=new Blob([html],{type:'text/html;charset=utf-8'});
     var url=URL.createObjectURL(blob);
     var a=document.createElement('a');
-    a.href=url;a.download='Planning_S'+isoWeekOf(selWk)+'_'+STORE.current+'.html';
+    a.href=url;a.download='Planning_S'+isoWeekOf(selWk)+'_'+isoYearOf(selWk)+'_'+STORE.current+'.html';
     document.body.appendChild(a);a.click();
     setTimeout(function(){URL.revokeObjectURL(url);a.remove();},1000);
   } else {
@@ -15303,6 +15321,7 @@ function _mdvGroups(){
   all.forEach(function(G){if(G.rec&&G.rec.ref){G.ref=G.rec.ref;return;}do{k++;G.ref='MOD-'+('00'+k).slice(-3);}while(used[G.ref]);});
   return out;
 }
+var MDV_CHT='Modification à réaliser sur le chantier';
 function _mdvFill(G){
   G.docs.sort(function(a,b){return (a.m._createdAt||0)-(b.m._createdAt||0);});
   G.ch.sort(function(a,b){return (a.at||0)-(b.at||0);});
@@ -15312,6 +15331,8 @@ function _mdvFill(G){
   G.detail=det;G.byEmail=r.byEmail||m0.byEmail||'';G.by=r.byName||m0.byName||'';
   G.at=r.at||m0._createdAt||(G.ch[0]&&G.ch[0].at)||0;G.files=r.files||m0.files||[];
   G.chx=r.chx!=null?!!r.chx:G.ch.length>0;
+  // concerne le chantier = toujours un « ✓ Fait » côté chantier : sans travail détaillé, une ligne d'office (enregistrée au moment du « Fait »)
+  if(G.chx&&!G.ch.length)G.ch=[{id:'cv_'+G.id,grp:G.id,t:MDV_CHT,loc:'',who:_mdvWhoObj(_mdvDefWho('CH')),st:'todo',at:G.at||0,by:G.by,byEmail:G.byEmail,virt:1}];
   return G;
 }
 function _mdvFind(g){return _mdvGroups().find(function(x){return x.id===g;})||null;}
@@ -15408,7 +15429,7 @@ function _mdvModsView(G,ed){
     h+='<div class="mdv-card st-'+s+(S&&g.id===S.id?' sel':'')+'" data-a="sel" data-v="'+_mdvE(g.id)+'" role="button" tabindex="0">'+(_mdvForMe(g)?'<span class="me">Pour vous</span>':'')
       +'<div class="id">'+esc2(g.ref)+(g.chx?' · <span class="mdv-org">🔧 Chantier</span>':'')+'</div><div class="t">'+esc2(g.t)+'</div>'
       +'<div class="mdv-bar"><i style="width:'+Math.round(100*_mdvDoneN(g)/Math.max(1,_mdvLines(g)))+'%"></i></div>'
-      +'<div class="meta"><span class="mdv-bdg '+s+'">'+MDV_STL[s]+'</span><span>📄 '+dn+'/'+g.docs.length+'</span>'+(g.chx?'<span>🔧 '+cn+'/'+g.ch.length+'</span>':'')+(v?'<span class="mdv-bdg val">'+v+' à valider</span>':'')+(tot?'<span>⏱ '+_modsFmtH(tot)+'</span>':'')+'</div></div>';
+      +'<div class="meta"><span class="mdv-bdg '+s+'">'+MDV_STL[s]+'</span>'+(g.chx?'<span>📄 Études '+dn+'/'+g.docs.length+(_mdvSideSt(g,'d')==='ok'?' ✓':'')+'</span><span>🔧 Chantier '+cn+'/'+g.ch.length+(_mdvSideSt(g,'c')==='ok'?' ✓':'')+'</span>':'<span>📄 '+dn+'/'+g.docs.length+'</span>')+(v?'<span class="mdv-bdg val">'+v+' à valider</span>':'')+(tot?'<span>⏱ '+_modsFmtH(tot)+'</span>':'')+'</div></div>';
   });
   h+='</div></div><div class="mdv-dcol">'+(S?_mdvDetHtml(S,ed):'<div class="mdv-det"><div class="mdv-empty">Choisissez une modification à gauche.</div></div>')+'</div></div>';
   return h;
@@ -15424,14 +15445,14 @@ function _mdvDetHtml(G,ed){
   if(G.detail)h+='<div class="mdv-txt">'+esc2(G.detail)+'</div>';
   if((G.files||[]).length)h+='<div class="mdv-att">'+G.files.map(function(f){return f.path?_modsFileA(f.path,f.name):'<span>📎 '+esc2(f.name)+'</span>';}).join('')+'</div>';
   // documents
-  h+='<div class="mdv-sec"><div class="sh">📄 Documents à mettre à jour <span class="n">'+G.docs.filter(function(x){return _mdvDSt(x.m)==='ok';}).length+'/'+G.docs.length+'</span></div>';
-  if(!G.docs.length)h+='<div class="mdv-hint" style="padding:6px">Aucun document touché.</div>';
+  h+='<div class="mdv-sec"><div class="sh">📄 '+(G.chx?'Côté études — documents':'Documents à mettre à jour')+' <span class="n">'+G.docs.filter(function(x){return _mdvDSt(x.m)==='ok';}).length+'/'+G.docs.length+'</span>'+(G.chx?_mdvSidePill(G,'d'):'')+'</div>';
+  if(!G.docs.length)h+='<div class="mdv-hint" style="padding:6px">Aucun document touché.'+(G.chx&&s!=='done'&&ed?' Ajoutez-en un pour avoir le « ✓ Fait » côté études.':'')+'</div>';
   G.docs.forEach(function(x){h+=_mdvDocLine(G,x,ed);});
   if(ed&&s!=='done')h+='<div class="mdv-add"><button type="button" class="mdv-b sm" data-a="adddoc">＋ Document</button></div>';
   if(MDV.form&&MDV.form.k==='adddoc')h+=_mdvAddDocForm(G);
   h+='</div>';
   if(G.chx){
-    h+='<div class="mdv-sec"><div class="sh">🔧 Travaux chantier <span class="n">'+G.ch.filter(function(c){return c.st==='ok';}).length+'/'+G.ch.length+'</span></div>';
+    h+='<div class="mdv-sec"><div class="sh">🔧 Côté chantier — travaux <span class="n">'+G.ch.filter(function(c){return c.st==='ok';}).length+'/'+G.ch.length+'</span>'+_mdvSidePill(G,'c')+'</div>';
     if(!G.ch.length)h+='<div class="mdv-hint" style="padding:6px">Rien à faire sur le chantier.</div>';
     G.ch.forEach(function(c){h+=_mdvChLine(G,c,ed);});
     if(ed&&s!=='done')h+='<div class="mdv-add"><button type="button" class="mdv-b sm" data-a="addch">＋ Travail chantier</button></div>';
@@ -15582,8 +15603,9 @@ function _mdvDrawModal(){
       +'<div><label class="l" for="mdv-nf">Pièces jointes (facultatif)</label><input type="file" id="mdv-nf" data-c="nf" multiple>'
       +(n.files.length?'<div class="mdv-att">'+n.files.map(function(f,i){return '<span>📎 '+esc2(f.name)+' <button type="button" class="mdv-lnk red" data-a="nfrm" data-v="'+i+'" aria-label="Retirer ce fichier">✕</button></span>';}).join('')+'</div>':'')
       +'<div class="mdv-hint">Le mail du client : glissez-le directement dans le brouillon Outlook qui va s’ouvrir.</div></div>'
-      +'<div><label class="l">Est-ce que ça concerne le chantier ? *</label><div class="mdv-og"><button type="button" data-a="nchx" data-v="1" class="'+(n.chx===true?'on':'')+'">🔧 Oui, il y a des travaux sur le chantier</button><button type="button" data-a="nchx" data-v="0" class="'+(n.chx===false?'on':'')+'">Non, documents seulement</button></div></div>';
-    h+='<div><label class="l">📄 Documents à mettre à jour</label><div class="mdv-pk">'
+      +'<div><label class="l">Est-ce que ça concerne le chantier ? *</label><div class="mdv-og"><button type="button" data-a="nchx" data-v="1" class="'+(n.chx===true?'on':'')+'">🔧 Oui, études et chantier</button><button type="button" data-a="nchx" data-v="0" class="'+(n.chx===false?'on':'')+'">Non, documents seulement</button></div></div>';
+    if(n.chx===true)h+='<div class="mdv-hint">Il y aura un « ✓ Fait » côté études (documents) et un « ✓ Fait » côté chantier. La modification est terminée quand les deux sont faits.</div>';
+    h+='<div><label class="l">📄 '+(n.chx===true?'Côté études : documents à mettre à jour *':'Documents à mettre à jour')+'</label><div class="mdv-pk">'
       +_MODS_PH_ALL.map(function(p){var ds=docs.filter(function(d){return _modsPhOf(d)===p.k;});var c=_modsPhCol(p.k);
         return ds.length?'<div class="g" style="color:'+c.xd+'">'+esc2(p.l.toUpperCase())+'</div>'+ds.map(function(d){var on=n.docs[d.id],l=_modsLatest(d);
           return '<div class="r"><input type="checkbox" data-c="ndoc" data-v="'+_mdvE(d.id)+'" id="mdv-nk-'+_mdvE(d.id)+'"'+(on!=null?' checked':'')+'><label for="mdv-nk-'+_mdvE(d.id)+'" style="cursor:pointer">'+esc2(d.nom)+' <span class="mdv-hint">'+esc2(l?_modsVerLbl(l.version):'pas de version')+'</span></label>'
@@ -15593,8 +15615,8 @@ function _mdvDrawModal(){
       +'<select data-c="nnd" data-f="ph" aria-label="Phase du nouveau document">'+_MODS_PH_ALL.map(function(p){return '<option value="'+p.k+'"'+(n.nd.ph===p.k?' selected':'')+'>'+esc2(p.l)+'</option>';}).join('')+'</select>'
       +'<input type="text" data-c="nnd" data-f="v" value="'+_mdvE(n.nd.v)+'" placeholder="Version *" aria-label="Version actuelle du nouveau document">'
       +'<select data-c="nnd" data-f="who" aria-label="Qui le met à jour">'+_mdvWhoOpts(n.nd.who)+'</select></div></div></div>';
-    if(n.chx===true)h+='<div><label class="l">🔧 Travaux chantier</label>'+n.ch.map(function(c,i){return '<div class="mdv-chr"><input type="text" data-c="nch" data-f="t" data-i="'+i+'" value="'+_mdvE(c.t)+'" placeholder="Travail à faire" aria-label="Travail à faire"><input type="text" data-c="nch" data-f="loc" data-i="'+i+'" value="'+_mdvE(c.loc)+'" placeholder="Où ? (PAE 3…)" aria-label="Où"><select data-c="nch" data-f="who" data-i="'+i+'" aria-label="Qui">'+_mdvWhoOpts(c.who)+'</select><button type="button" class="mdv-b sm gh" data-a="nchrm" data-v="'+i+'" aria-label="Retirer cette ligne">✕</button></div>';}).join('')
-      +'<button type="button" class="mdv-b sm" style="border-style:dashed" data-a="nchadd">＋ Ajouter une ligne</button></div>';
+    if(n.chx===true)h+='<div><label class="l">🔧 Côté chantier : travaux à faire</label>'+n.ch.map(function(c,i){return '<div class="mdv-chr"><input type="text" data-c="nch" data-f="t" data-i="'+i+'" value="'+_mdvE(c.t)+'" placeholder="Travail à faire" aria-label="Travail à faire"><input type="text" data-c="nch" data-f="loc" data-i="'+i+'" value="'+_mdvE(c.loc)+'" placeholder="Où ? (PAE 3…)" aria-label="Où"><select data-c="nch" data-f="who" data-i="'+i+'" aria-label="Qui">'+_mdvWhoOpts(c.who)+'</select><button type="button" class="mdv-b sm gh" data-a="nchrm" data-v="'+i+'" aria-label="Retirer cette ligne">✕</button></div>';}).join('')
+      +'<button type="button" class="mdv-b sm" style="border-style:dashed" data-a="nchadd">＋ Ajouter une ligne</button><div class="mdv-hint">Pas de détail à donner ? Laissez vide et choisissez seulement la personne : elle aura son « ✓ Fait » côté chantier.</div></div>';
     var me=_modsMe(),ppl=_mdvPeople().filter(function(p){return _mdvLow(p.email)!==me;});
     h+='<div><label class="l">✉ Envoyer l’email à (personnes de l’affaire)</label><div class="mdv-pk" style="max-height:none">'
       +(ppl.length?ppl.map(function(p){return '<label class="p"><input type="checkbox" data-c="nto" data-v="'+_mdvE(p.email)+'"'+(_mdvToChecked(n,p)?' checked':'')+'> '+esc2(p.nom)+' <span class="mdv-hint">'+esc2((p.cats||[]).join(', '))+'</span></label>';}).join('')
@@ -15615,12 +15637,18 @@ function _mdvDrawModal(){
   mo.innerHTML=h+'</div>';mo.classList.add('on');mo.scrollTop=keep;
   if(md.focus){var f=document.getElementById(md.focus);md.focus=null;if(f)try{f.focus();}catch(e){}}
 }
+// travaux chantier d'une nouvelle modification : les lignes écrites, sinon une ligne d'office
+function _mdvNewCh(n){
+  if(!n.chx)return [];var L=n.ch.filter(function(c){return String(c.t||'').trim();});
+  if(!L.length){var c0=n.ch[0]||{};L=[{t:MDV_CHT,loc:c0.loc||'',who:c0.who||_mdvDefWho('CH')}];}
+  return L;
+}
 function _mdvToChecked(n,p){
   var e=_mdvLow(p.email);if(n.toMan[e]!=null)return n.toMan[e];
   if(/ELS Projet/.test((p.cats||[]).join('|')))return true;
   for(var k in n.docs)if(_mdvLow(n.docs[k])===e)return true;
   if(n.nd.nm&&_mdvLow(n.nd.who)===e)return true;
-  if(n.chx===true&&n.ch.some(function(c){return c.t&&_mdvLow(c.who)===e;}))return true;
+  if(n.chx===true&&_mdvNewCh(n).some(function(c){return _mdvLow(c.who)===e;}))return true;
   return false;
 }
 function mdvNew(pre){
@@ -15650,7 +15678,9 @@ function _mdvClick(e){
     case 'dval':_mdvVal(v);break;
     case 'dmail':_mdvMailVal(MDV.sel,[v]);break;
     case 'dundo':_mdvDocUndo(v);break;
-    case 'drm':var it=_mdvItem(v);if(it)modDeleteReq(it.doc.id,it.m.id);break;
+    case 'drm':var it=_mdvItem(v),Gd=it&&_mdvFind(_modsGrp(it.m));
+      if(Gd&&Gd.chx&&Gd.docs.length<2){alert('C’est le seul document du côté études. Ajoutez d’abord l’autre document (« ＋ Document »), puis retirez celui-ci.');break;}
+      if(it)modDeleteReq(it.doc.id,it.m.id);break;
     case 'cdoneok':_mdvChDone(v);break;
     case 'cundo':_mdvChUndo(v);break;
     case 'crm':_mdvChRm(v);break;
@@ -15697,7 +15727,21 @@ function _mdvChange(e){
     if(ws&&el.value!=='__new'){var dd=_modsDoc(el.value);if(dd)ws.value=_mdvDefWho(_modsPhOf(dd));}}
 }
 function _mdvItem(mid){var r=null;_modsGetDocs().some(function(d){var m=(d.mods||[]).find(function(x){return x&&x.id===mid;});if(m){r={doc:d,m:m};return true;}return false;});return r;}
-function _mdvChOf(cid){return _mdvCh().find(function(c){return c&&c.id===cid;})||null;}
+function _mdvChOf(cid){
+  var r=_mdvCh().find(function(c){return c&&c.id===cid;});if(r)return r;
+  if(String(cid).indexOf('cv_')===0){var G=_mdvFind(String(cid).slice(3));return (G&&G.ch.find(function(c){return c.id===cid;}))||null;}
+  return null;
+}
+// état d'un côté de la modification : 'd' = études (documents), 'c' = chantier
+function _mdvSideSt(G,k){
+  if(k==='c')return !G.ch.length?'':G.ch.every(function(c){return c.st==='ok';})?'ok':'todo';
+  if(!G.docs.length)return '';var a=G.docs.map(function(x){return _mdvDSt(x.m);});
+  return a.every(function(s){return s==='ok';})?'ok':a.indexOf('todo')>=0?'todo':'aval';
+}
+function _mdvSidePill(G,k){
+  var s=_mdvSideSt(G,k);if(!s)return '';
+  return '<span class="mdv-bdg '+(s==='ok'?'done':s==='aval'?'val':'todo')+'" style="margin-left:auto;text-transform:none;letter-spacing:0">'+(s==='ok'?'✓ Fait':s==='aval'?'Fait, à valider':'À faire')+'</span>';
+}
 // ═════════ ACTIONS ═════════
 async function _mdvCreate(){
   var md=MDV.modal;if(!md||md.k!=='new'||!_modsCanEdit())return;var n=md.n;
@@ -15707,8 +15751,8 @@ async function _mdvCreate(){
   if(!t){err('Indiquez un titre.');return;}
   if(n.chx==null){err('Dites si ça concerne le chantier (Oui / Non).');return;}
   if(ndNm){var ex=_modsDocByName(ndNm,nd.ph);if(ex){if(ids.indexOf(ex.id)<0){ids.push(ex.id);n.docs[ex.id]=nd.who;}ndNm='';}else if(!ndV){err('Indiquez la version actuelle du nouveau document « '+ndNm+' » (ex. : A).');return;}}
-  var chl=n.chx?n.ch.filter(function(c){return String(c.t||'').trim();}):[];
-  if(!ids.length&&!ndNm&&!chl.length){err(n.chx?'Cochez au moins un document ou écrivez au moins un travail chantier.':'Cochez au moins un document (ou ajoutez un nouveau document).');return;}
+  var chl=_mdvNewCh(n);
+  if(!ids.length&&!ndNm){err(n.chx?'Côté études : cochez au moins un document (ou ajoutez un nouveau document).':'Cochez au moins un document (ou ajoutez un nouveau document).');return;}
   var me=_modsMe(),to=_mdvPeople().filter(function(p){return _mdvLow(p.email)!==me&&_mdvToChecked(n,p);}).map(function(p){return {email:p.email,nom:p.nom};});
   var aff=STORE.current,grp=_modsUid('g_'),files=n.files.slice(),up=[],newId=ndNm?_modsUid('doc_'):null;
   if(files.length){
@@ -15805,7 +15849,11 @@ function _mdvVal(mid){
   _modsToast('✓ <b>'+esc2(d.nom)+' '+esc2(_modsVerLbl(dep.nv))+'</b> validé — c’est la version à jour du registre.'+(fin?'<br>'+fin:'')+_modsClosedMsg(closed),7000);
 }
 function _mdvFinishMsg(g){
-  var G=_mdvFind(g);if(!G||_mdvSt(G)!=='done')return '';
+  var G=_mdvFind(g);if(!G)return '';
+  if(_mdvSt(G)!=='done'){
+    if(!G.chx)return '';var sd=_mdvSideSt(G,'d'),sc=_mdvSideSt(G,'c');
+    return sc==='ok'&&sd!=='ok'?'Reste le côté études ('+(sd==='aval'?'à valider':'à faire')+').':sd==='ok'&&sc!=='ok'?'Reste le côté chantier à faire.':'';
+  }
   _m2AddHist(g,'modification terminée');
   return '🎉 <b>'+esc2(G.ref)+'</b> terminée — '+_modsFmtH(_mdvTot(G))+'.';
 }
@@ -15828,6 +15876,7 @@ async function _mdvChDone(cid){
   if(files.length&&ok.length<files.length&&!confirm((files.length-ok.length)+' photo(s) n’ont pas pu être enregistrées sur le serveur.\n\nMarquer quand même comme fait ?'))return;
   if(STORE.current!==aff){alert('L’affaire a changé pendant l’envoi : rien n’a été enregistré.');return;}
   c=_mdvChOf(cid);if(!c){alert('Cette ligne a été supprimée entre-temps.');return;}
+  if(c.virt){delete c.virt;c.at=c.at||Date.now();_mdvCh().push(c);}
   c.st='ok';c.dBy=_modsMyName();c.dByEmail=_modsMe();c.dAt=Date.now();c.c=cm;c.photos=ok.map(function(u){return {path:u.path,name:u.name};});c._modAt=Date.now();
   if(h>0)_autHrsAdd({grp:c.grp,h:h,src:'modif',svc:'chantier',c:'Chantier : '+c.t,d:_m2Iso(),chId:c.id});
   _m2AddHist(c.grp,'a fait « '+c.t+' »',{x:_modsFmtH(h)});
@@ -15846,6 +15895,7 @@ function _mdvChUndo(cid){
 }
 function _mdvChRm(cid){
   var c=_mdvChOf(cid);if(!c||c.st==='ok')return;
+  if(c.virt||_mdvCh().filter(function(x){return x.grp===c.grp;}).length<2){alert('C’est le seul travail du côté chantier. Si la modification ne concerne plus le chantier, cliquez sur « changer » en haut de la fiche.');return;}
   if(!confirm('Retirer « '+c.t+' » de la modification ?'))return;
   var p=currP();p.modCh=_mdvCh(p).filter(function(x){return x!==c;});
   saveNow();renderModificationsTab();
@@ -15881,9 +15931,9 @@ function _mdvToggleChx(){
   if(G.ch.some(function(c){return c.st==='ok';})){alert('Un travail chantier est déjà fait : impossible de changer.');return;}
   var r=_mdvEnsureRec(G),p=currP();
   if(G.chx){
-    if(G.ch.length&&!confirm('La modification ne concernera plus le chantier : les '+G.ch.length+' travail(aux) chantier prévu(s) seront retirés. Continuer ?'))return;
+    if(G.ch.some(function(c){return !c.virt;})&&!confirm('La modification ne concernera plus le chantier : les '+G.ch.length+' travail(aux) chantier prévu(s) seront retirés. Continuer ?'))return;
     p.modCh=_mdvCh(p).filter(function(c){return c.grp!==G.id;});r.chx=false;
-  }else{r.chx=true;MDV.form={k:'addch'};}
+  }else{r.chx=true;MDV.form=null;}
   r._modAt=Date.now();
   _m2AddHist(G.id,r.chx?'concerne maintenant le chantier':'ne concerne plus le chantier');
   saveNow();renderModificationsTab();
@@ -16342,7 +16392,7 @@ function renderFiche(){
     // choisie sinon — toujours une seule semaine à la fois. Toutes les
     // semaines restent consultables (rien n'est jamais perdu), juste une
     // à la fois plutôt qu'un historique combiné. ──
-    var weekView=window._fhWeekView||(TODAY?TODAY.w:1);
+    var weekView=window._fhWeekView||Math.max(1,Math.min(GANTT_WIDE_WEEKS,_weekOfDate(new Date())));
     window._fhWeekView=weekView;
     window._fhAff=STORE.current;
     var wvPersons=selNm?[selNm]:fhWeekPersons(weekView);
@@ -16358,7 +16408,7 @@ function renderFiche(){
       +'<div style="display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap">'
       +'<span class="fhx-cl">SEMAINE AFFICHÉE</span>'
       +'<select class="fhx-big" aria-label="Semaine affichée" onchange="window._fhWeekView=+this.value;renderFiche()">'
-      +Array.from({length:52},function(_,i){return i+1;}).map(function(w){return '<option value="'+w+'"'+(w===weekView?' selected':'')+'>S'+isoWeekOf(w)+' — '+fmt(wkD(w))+(TODAY&&TODAY.w===w?' (en cours)':'')+'</option>';}).join('')
+      +weekOptsByYear(weekView)
       +'</select>'
       +'</div></section>'
       +wvBlocks
@@ -18366,6 +18416,7 @@ var BAREME_AUTO = {
 
 function openBaremeAuto(forcePk){
   if(_phGuardPk(forcePk))return;  // phases du rôle (12/10/2026)
+  if(_autRole()&&!hasEdit('budget_gantt')){alert('Le barème pose le budget heures de la phase : il faut le droit « Budget du GANTT » (Modifier).');return;} // (21/12/2026)
   if(_affRO()){_roDenied();return;} // affaire archivée : lecture seule (09/10/2026)
   var ex=document.getElementById('_baremeModal');if(ex)ex.remove();
   // Vérifier qu'il y a une phase AUTOMATISME dans le projet courant
@@ -19776,7 +19827,7 @@ function gcGroupRowHtml(e,DW,NC,acts){
   if(r._orphan)lbl+=gcPill('⚠ À réparer','#FEF3C7','#92400E');
   // Sous-traité : seulement une icône dans le planning (le nom de la ligne reste entier), le détail au survol
   if((t==='ens'||t==='sb')&&_subco(r))lbl+='<span title="'+escHtml(_subcoLbl(r).replace(/^🤝 /,''))+'" aria-label="'+escHtml(_subcoLbl(r).replace(/^🤝 /,''))+'" style="flex-shrink:0;font-size:13px;line-height:1;cursor:help">🤝</span>';
-  if(isPh&&!_phOK(r.pk))lbl+='<span title="Cette phase ne fait pas partie des phases de votre rôle" style="flex-shrink:0">'+gcPill('🔒 Lecture seule','#EEF3F3','#45605F')+'</span>'; // (12/10/2026)
+  if(isPh&&!_phEd(r.pk))lbl+='<span title="Cette phase ne fait pas partie des phases de votre rôle" style="flex-shrink:0">'+gcPill('🔒 Lecture seule','#EEF3F3','#45605F')+'</span>'; // (12/10/2026)
   if(isPh&&r.phStatus==='done')lbl+=gcPill('✓ Terminée','#DCFCE7','#15803D');
   else if(isPh&&r.phStatus==='inprogress')lbl+=gcPill('⚡ En cours','#FEF3C7','#B45309');
   // (08/10/2026) Interrupteur « Heures » : aussi sur les lignes de PHASE et d'ENSEMBLE (heures pointées / budget).
@@ -19857,7 +19908,7 @@ function gcRowMenu(ev,id){
     }else it.push(['🤝 Marquer comme sous-traité…',"gcSetSubco('"+gcJs(r.id)+"')"]);
   }
   if(typeof gcStructMenuItems==='function')it=it.concat(gcStructMenuItems(r));
-  if(!_phOK(r.pk))it=[['🔒 Lecture seule : cette phase ne fait pas partie des phases de votre rôle','']]; // (12/10/2026)
+  if(!_phEd(r.pk))it=[['🔒 Lecture seule : '+(_autRole()?'vous modifiez seulement la phase Automatisme':'cette phase ne fait pas partie des phases de votre rôle'),'']]; // (12/10/2026)
   if(!it.length)it.push(['Aucune action disponible ici','']);
   gcCloseRowMenu();
   var m=document.createElement('div');m.id='gc-rowmenu';
@@ -19983,7 +20034,7 @@ function gcRenderToolbar(compact){
       +'<button type="button" onclick="gsToggleSelMode()" style="'+sb+(window._gsSelMode?';background:#0B3B3E;color:#fff;border-color:#0B3B3E':'')+'">☑ Sélection multiple</button>'
       +(window._gsSelMode?'<span style="font-size:12.5px;font-weight:800;color:#0F2A2C">'+n+' sélectionné(s)</span><button type="button" onclick="gsMoveSelStart()" style="'+sb+(n?'':';opacity:.45')+(window._gsMoveSel?';background:#173F42;color:#fff;border-color:#173F42':'')+'">'+(window._gsMoveSel?'Cliquez « → Ici » sur la destination':'Déplacer…')+'</button><button type="button" onclick="gsDeleteSel()" style="'+sb+';color:#B91C1C;border-color:#FECACA;background:#FEF2F2'+(n?'':';opacity:.45')+'">Supprimer</button>':'')
       // phases du rôle (12/10/2026) : copier une structure / ajouter une phase touchent toute l'affaire
-      +(_phLimited()?'':'<button type="button" onclick="gsCopyModal()" style="'+sb+'">Copier une structure…</button>'
+      +(_phEdLim()?'':'<button type="button" onclick="gsCopyModal()" style="'+sb+'">Copier une structure…</button>'
       +'<button type="button" onclick="gsStartAdd(\'ph\',null)" style="'+sb+'">+ Phase</button>')
       +'<button type="button" onclick="gcSetStructure(false)" style="height:34px;padding:0 14px;border-radius:9px;border:none;background:#173F42;color:#fff;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit">Terminer</button></div>';
     var warn='';try{warn=(typeof findOrphanPhasesHtml==='function'?findOrphanPhasesHtml():'')+(typeof findMismatchedSbHtml==='function'?findMismatchedSbHtml():'');}catch(e){}
@@ -20100,7 +20151,7 @@ function gcRenderPanel(force){
   if(m)m.par.forEach(function(pid){var pr=D().find(function(x){return x.id===pid;});path.push(pr?(pr.lb||pr.pk):String(pid).replace('__orph_',''));});
   var lbl='font-size:11px;font-weight:800;color:#5B7576;letter-spacing:.5px';
   var box='background:#F7FAFA;border:1px solid #EAF2F2;border-radius:12px;padding:10px 12px';
-  var canEdit=typeof hasEdit==='function'&&hasEdit('planning')&&_phOK(row.pk); // + phases du rôle (12/10/2026)
+  var canEdit=typeof hasEdit==='function'&&hasEdit('planning')&&_phEd(row.pk); // + phases du rôle (12/10/2026)
   var segList=function(mode){var s=gcSegs(getTaskDays5(row,mode));return s.length?s.map(function(g){return gcDayLbl(g[0])+' → '+gcDayLbl(g[1]);}).join('<br>'):'<span style="color:#7C9394;font-weight:600">aucune barre</span>';};
   var cms=[];['prev','reel'].forEach(function(mode){gcSegs(getTaskDays5(row,mode)).forEach(function(g){var c=_gcFindComment(row.barComments&&row.barComments[mode],g[0],g[1]);if(c)cms.push({mode:mode,g:g,c:c});});});
   var rapp=(row.rappels||[]).map(function(rp,ri){return '<div style="display:flex;align-items:center;gap:6px;background:#F7FAFA;border:1px solid #EAF2F2;border-radius:8px;padding:5px 8px;margin-bottom:4px;font-size:12px"><span style="flex:1">'+gcEsc(rp.text)+'</span><span style="font-size:10px;background:#ECE6F0;color:#6F5283;border-radius:6px;padding:1px 6px;font-weight:700;white-space:nowrap">'+(rp.weeksBefore||1)+' sem. avant</span><button type="button" onclick="delRappel(\''+row.id+'\','+ri+')" style="background:none;border:none;cursor:pointer;color:#7C9394;font-size:14px">×</button></div>';}).join('');
@@ -20274,6 +20325,8 @@ function gsDefGrp(pk){var m=String(pk||'').match(/SKID[_ ]*(\d+)/i);return m?'Sk
 // ── Ajouter : une ligne de saisie apparaît à la bonne place (Entrée = créer, et on enchaîne) ──
 // kind : 'ph' (nouvelle phase), 'ens' (dans une phase), 'sb' (dans une phase ou un ensemble), 'act' (dans une sous-phase / un ensemble / une phase)
 function gsStartAdd(kind,parentId){if(typeof gsFlushPending==='function')gsFlushPending();
+  if(parentId&&_phGuardId(parentId))return; // phase en lecture seule (rôle limité / automaticien, 21/12/2026)
+  if(!parentId&&_phEdLim())return; // + Phase : pas pour un rôle limité à certaines phases
   if(!gsOn())gcSetStructure(true);
   var p=parentId?gsRow(parentId):null;
   window._gsAdd={kind:kind,parentId:parentId||null,pk:p?p.pk:null};window._gsRen=null;
@@ -20306,7 +20359,7 @@ function gsAddRowHtml(lvl){
 }
 
 // ── Renommer (double-clic sur un nom) ──
-function gsDbl(id){if(!gsOn())return;if(_phGuardId(id))return; /* phases du rôle (12/10/2026) */ var r=gsRow(id);if(!r)return;if(r.t==='ph'){gsPhaseModal(r.pk);return;}window._gsRen=id;window._gsRenVal=null;window._gsAdd=null;_reRenderGanttKeepScroll();gsFocusSoon('gs-ren');}
+function gsDbl(id){if(!gsOn())return;if(_phGuardId(id))return; /* phases du rôle (12/10/2026) */ var r=gsRow(id);if(!r)return;if(r.t==='ph'){if(!_autRole())gsPhaseModal(r.pk);return;}window._gsRen=id;window._gsRenVal=null;window._gsAdd=null;_reRenderGanttKeepScroll();gsFocusSoon('gs-ren');}
 function gsCommitRen(){if(typeof gsFlushPending==='function')gsFlushPending();
   var id=window._gsRen,el=document.getElementById('gs-ren');window._gsRen=null;window._gsRenVal=null;
   if(!id||!el){_reRenderGanttKeepScroll();return;}
@@ -20321,15 +20374,15 @@ function gsNameHtml(row,style,txt){
 // Outils en début de ligne : poignée (déplacer) + case (sélection multiple)
 function gsPre(row){
   if(!gsOn())return '';
-  if(!_phOK(row.pk))return '<span title="Lecture seule : phase hors des phases de votre rôle" style="width:15px;flex-shrink:0;font-size:11px">🔒</span>'; // (12/10/2026)
+  if(!_phEd(row.pk))return '<span title="Lecture seule : phase hors des phases de votre rôle" style="width:15px;flex-shrink:0;font-size:11px">🔒</span>'; // (12/10/2026)
   var canDrag=row.t!=='ph'&&!row._orphan;
-  var sel=window._gsSelMode?'<input type="checkbox" class="chk" onclick="event.stopPropagation()" onchange="gsToggleSel(\''+row.id+'\',this.checked)"'+((window._pedMultiSel||{})[row.id]?' checked':'')+' aria-label="Sélectionner" style="flex-shrink:0;width:15px;height:15px;accent-color:#173F42">':'';
+  var sel=window._gsSelMode&&!(row.t==='ph'&&_autRole())?'<input type="checkbox" class="chk" onclick="event.stopPropagation()" onchange="gsToggleSel(\''+row.id+'\',this.checked)"'+((window._pedMultiSel||{})[row.id]?' checked':'')+' aria-label="Sélectionner" style="flex-shrink:0;width:15px;height:15px;accent-color:#173F42">':'';
   return sel+(canDrag?'<span class="gs-grip" draggable="true" data-gsdrag="'+row.id+'" title="Glisser pour déplacer" style="cursor:grab;color:#7C9394;display:flex;align-items:center;padding:0 2px;flex-shrink:0"><svg width="11" height="15" viewBox="0 0 12 16" fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="9" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="9" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="9" cy="13" r="1.4"/></svg></span>':'<span style="width:15px;flex-shrink:0"></span>');
 }
 // Outils en fin de ligne : + (ajouter) et ⋯ (toutes les actions)
 function gsPost(row){
   if(!gsOn()||row._orphan)return '';
-  if(!_phOK(row.pk))return ''; // phases du rôle (12/10/2026) : rien à ajouter / déplacer ici
+  if(!_phEd(row.pk))return ''; // phases du rôle (12/10/2026) : rien à ajouter / déplacer ici
   var bt='width:26px;height:26px;flex-shrink:0;border-radius:7px;border:1px solid #DCE7E7;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center';
   if(window._gsMoveSel)return '<button type="button" onclick="event.stopPropagation();gsMoveSelHere(\''+row.id+'\')" style="height:26px;padding:0 8px;border-radius:7px;border:none;background:#173F42;color:#fff;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;font-family:inherit" title="Déplacer la sélection juste après cette ligne">→ Ici</button>';
   var plus={ph:['ens','Ajouter un ensemble dans cette phase'],ens:['sb','Ajouter une sous-phase dans cet ensemble'],sb:['act','Ajouter une tâche dans cette sous-phase'],act:['act','Ajouter une tâche juste après']}[row.t];
@@ -20346,9 +20399,9 @@ function gcStructMenuItems(r){
     it.push(['+ Ajouter un ensemble',"gsStartAdd('ens','"+id+"')"]);
     it.push(['+ Ajouter une sous-phase',"gsStartAdd('sb','"+id+"')"]);
     it.push(['+ Ajouter une tâche directement dans la phase',"gsStartAdd('act','"+id+"')"]);
-    it.push(['Renommer / couleur de la phase…',"gsPhaseModal('"+pk+"')"]);
-    if(String(r.pk).toUpperCase().indexOf('AUTOMATISME')>=0)it.push(['⚙️ Barème automatisme…',"openBaremeAuto('"+pk+"')"]);
-    it.push(['—','']);it.push(['Supprimer la phase…',"gsAskDelete('"+id+"')",1]);
+    if(!_autRole())it.push(['Renommer / couleur de la phase…',"gsPhaseModal('"+pk+"')"]);
+    if(String(r.pk).toUpperCase().indexOf('AUTOMATISME')>=0&&(!_autRole()||hasEdit('budget_gantt')))it.push(['⚙️ Barème automatisme…',"openBaremeAuto('"+pk+"')"]);
+    if(!_autRole()){it.push(['—','']);it.push(['Supprimer la phase…',"gsAskDelete('"+id+"')",1]);}
   }else if(r.t==='ens'){
     it.push(['+ Ajouter une sous-phase',"gsStartAdd('sb','"+id+"')"]);
     it.push(['+ Ajouter une tâche',"gsStartAdd('act','"+id+"')"]);
@@ -20476,7 +20529,7 @@ function gsDeleteSel(){
   document.addEventListener('dragstart',function(e){var g=e.target&&e.target.closest&&e.target.closest('[data-gsdrag]');if(!g||!gsOn())return;dragId=g.getAttribute('data-gsdrag');try{e.dataTransfer.setData('text/plain',dragId);e.dataTransfer.effectAllowed='move';}catch(er){}});
   document.addEventListener('dragover',function(e){
     if(!dragId)return;var tid=rowIdOf(e.target);clear();
-    var src=gsRow(dragId),tgt=tid&&gsRow(tid);if(!src||!tgt||tid===dragId||tgt.t==='ph'||!_phOK(tgt.pk))return; // pas dans une phase en lecture seule
+    var src=gsRow(dragId),tgt=tid&&gsRow(tid);if(!src||!tgt||tid===dragId||tgt.t==='ph'||!_phEd(tgt.pk))return; // pas dans une phase en lecture seule
     if(src.t!=='act'&&gsBlock(dragId).some(function(b){return b.id===tid;}))return; // pas dans son propre contenu
     e.preventDefault();
     var d=D(),fi=d.indexOf(src),ti=d.indexOf(tgt),tr=e.target.closest('tr');
@@ -20484,7 +20537,7 @@ function gsDeleteSel(){
   });
   document.addEventListener('drop',function(e){
     if(!dragId)return;var tid=rowIdOf(e.target);clear();var id=dragId;dragId=null;
-    var src=gsRow(id),tgt=tid&&gsRow(tid);if(!src||!tgt||tid===id||tgt.t==='ph'||!_phOK(tgt.pk)||!_phOK(src.pk))return;
+    var src=gsRow(id),tgt=tid&&gsRow(tid);if(!src||!tgt||tid===id||tgt.t==='ph'||!_phEd(tgt.pk)||!_phEd(src.pk))return;
     if(src.t!=='act'&&gsBlock(id).some(function(b){return b.id===tid;}))return;
     e.preventDefault();
     gsFlushPending();
@@ -22247,7 +22300,7 @@ function pedSaveEdit(id){
       r.s=wdhP.w;r.sPrev=wdhP.w;r.dStart=wdhP.d;r.hStart=Math.round(wdhP.h*2)/2;
       r.dDur=durP;r.hDur=hjP;
       var totalP=wdhP.d+(durP-1);
-      r.e=Math.min(52,wdhP.w+Math.floor(totalP/7));r.ePrev=r.e;r.dEnd=totalP%7;
+      r.e=Math.min(GANTT_WIDE_WEEKS,wdhP.w+Math.floor(totalP/7));r.ePrev=r.e;r.dEnd=totalP%7;
       // Générer prevDays depuis la plage date+durée
       var _startD5P=(r.s-1)*5+r.dStart;
       var _endD5P=(r.e-1)*5+r.dEnd;
@@ -22266,7 +22319,7 @@ function pedSaveEdit(id){
       r.sReel=wdhR.w;r.dStartR=wdhR.d;r.hStartR=Math.round(wdhR.h*2)/2;
       r.dDurR=durR;r.hDurR=hjR;
       var totalR=wdhR.d+(durR-1);
-      r.eReel=Math.min(52,wdhR.w+Math.floor(totalR/7));
+      r.eReel=Math.min(GANTT_WIDE_WEEKS,wdhR.w+Math.floor(totalR/7));
       // Générer reelDays
       var _startD5R=(r.sReel-1)*5+r.dStartR;
       var _endD5R=(r.eReel-1)*5+(r.dEndR!=null?r.dEndR:4);
@@ -24217,7 +24270,7 @@ function gcContextMenu(rid,w,d,ev){
   if(window._gcMoveState){_gcCancelMove();return;}
   var r=D().find(function(x){return x.id===rid;});
   if(!r)return;
-  if(_affRO()||!_phOK(r.pk))return; // affaire archivée / phase hors des phases du rôle : pas de menu de barre (12/10/2026)
+  if(_affRO()||!_phEd(r.pk))return; // affaire archivée / phase hors des phases du rôle : pas de menu de barre (12/10/2026)
   var rect=ev.currentTarget.getBoundingClientRect();
   var relY=ev.clientY-rect.top;
   var mode=(relY<rect.height/2)?'prev':'reel';
@@ -24407,7 +24460,7 @@ function gcDown(rid, w, d, ev){
   // Nouveau visuel : on ne peint qu'en mode « Peindre les barres » (sinon un clic ouvre le détail de la tâche)
   if(!window._gcPaint)return;
   // (12/10/2026) phases du rôle : pas de peinture sur une phase en lecture seule
-  var _rph=D().find(function(x){return x.id===rid;});if(_rph&&!_phOK(_rph.pk)){if(ev){ev.stopPropagation();ev.preventDefault();}_phDenied();return;}
+  var _rph=D().find(function(x){return x.id===rid;});if(_rph&&!_phEd(_rph.pk)){if(ev){ev.stopPropagation();ev.preventDefault();}_phDenied();return;}
   if(ev){ev.stopPropagation();ev.preventDefault();} // preventDefault : le glisser ne commence pas de sélection de texte
   try{var _sel=window.getSelection&&window.getSelection();if(_sel&&_sel.rangeCount)_sel.removeAllRanges();}catch(e){}
   var rect=ev&&ev.currentTarget?ev.currentTarget.getBoundingClientRect():null;
@@ -24655,7 +24708,7 @@ function pedDaysModal(actId, pIdx){
 }
 
 function updDate(id,f,v){
-  const n=Math.min(52,Math.max(1,parseInt(v)||1));
+  const n=Math.min(GANTT_WIDE_WEEKS,Math.max(1,parseInt(v)||1));
   const r=D().find(x=>x.id===id);if(!r)return;
   r[f]=n;if(f==='s'&&r.e<n)r.e=n;if(f==='e'&&r.s>n)r.s=n;
   saveNow();
@@ -24701,8 +24754,8 @@ function updHPersoJ(id,dayIdx,val,field){
 function updActFull(id,f,v){
   if(window._rendering)return;
   const r=D().find(x=>x.id===id);if(!r)return;
-  if(f==='s'){r.s=Math.min(52,Math.max(1,+v||1));if(r.e<r.s)r.e=r.s;r.sPrev=r.s;r.sReel=r.s;}
-  else if(f==='e'){r.e=Math.min(52,Math.max(1,+v||1));if(r.s>r.e)r.s=r.e;r.ePrev=r.e;r.eReel=r.e;}
+  if(f==='s'){r.s=Math.min(GANTT_WIDE_WEEKS,Math.max(1,+v||1));if(r.e<r.s)r.e=r.s;r.sPrev=r.s;r.sReel=r.s;}
+  else if(f==='e'){r.e=Math.min(GANTT_WIDE_WEEKS,Math.max(1,+v||1));if(r.s>r.e)r.s=r.e;r.ePrev=r.e;r.eReel=r.e;}
   else {
     r[f]=v;
     // Si hPrev=0 → effacer barres prévu et mettre non planifié
@@ -24717,7 +24770,7 @@ function updActFull(id,f,v){
 }
 function _refreshPanelInPlace(id){if(typeof gcRenderPanel==='function'&&window._gcSel===id)gcRenderPanel(true);var r2=D().find(function(x){return x.id===id;});if(!r2)return;var ph=PH_get(r2.pk);var nd=(r2.e-r2.s+1)*5;var pr=document.getElementById('exp-panel-row');if(pr&&document.body.contains(pr)){try{pr.querySelector('td').innerHTML=buildFullExpPanel(r2,ph,nd);}catch(e){}}}
 
-function updActDurNoFlicker(id,val){if(window._rendering)return;const r=D().find(x=>x.id===id);if(!r)return;const days=Math.max(1,+val||1);const dStart=r.dStart||0;const totalDayOffset=dStart+(days-1);r.dDur=days;r.e=Math.min(52,r.s+Math.floor(totalDayOffset/5));r.dEnd=totalDayOffset%5;r.ePrev=r.e;r.eReel=r.e;saveNow();_refreshPanelInPlace(id);}
+function updActDurNoFlicker(id,val){if(window._rendering)return;const r=D().find(x=>x.id===id);if(!r)return;const days=Math.max(1,+val||1);const dStart=r.dStart||0;const totalDayOffset=dStart+(days-1);r.dDur=days;r.e=Math.min(GANTT_WIDE_WEEKS,r.s+Math.floor(totalDayOffset/5));r.dEnd=totalDayOffset%5;r.ePrev=r.e;r.eReel=r.e;saveNow();_refreshPanelInPlace(id);}
 
 function updActDurLive(id,field,val){
   if(window._rendering)return;
@@ -24734,7 +24787,7 @@ function updActDurLive(id,field,val){
       r.dDur=days; r.hPrev=newH;
       var dStart=r.dStart||0;
       var total=dStart+(days-1);
-      r.e=Math.min(52,r.s+Math.floor(total/5));r.dEnd=total%5;r.ePrev=r.e;
+      r.e=Math.min(GANTT_WIDE_WEEKS,r.s+Math.floor(total/5));r.dEnd=total%5;r.ePrev=r.e;
       var hEl2=document.getElementById('ep-hp-'+id);if(hEl2&&document.activeElement!==hEl2)hEl2.value=newH;
     }
   } else {
@@ -24747,7 +24800,7 @@ function updActDurLive(id,field,val){
       r.dDurR=days; r.hReel=newHR;
       var dStartR=r.dStartR!=null?r.dStartR:(r.dStart||0);
       var totalR=dStartR+(days-1);
-      r.eReel=Math.min(52,(r.sReel||r.s)+Math.floor(totalR/5));
+      r.eReel=Math.min(GANTT_WIDE_WEEKS,(r.sReel||r.s)+Math.floor(totalR/5));
       var hEl4=document.getElementById('ep-hr-'+id);if(hEl4&&document.activeElement!==hEl4)hEl4.value=newHR;
     }
   }
@@ -24765,7 +24818,7 @@ function updActDurSync(id,field,val){
   const totalDayOffset=dStart+(days-1);
   if(field==='prev'){
     r.dDur=days;
-    r.e=Math.min(52,r.s+Math.floor(totalDayOffset/5));
+    r.e=Math.min(GANTT_WIDE_WEEKS,r.s+Math.floor(totalDayOffset/5));
     r.dEnd=totalDayOffset%5;
     r.ePrev=r.e;
     // Update hPrev: days × H/jour
@@ -24777,12 +24830,12 @@ function updActDurSync(id,field,val){
     r.hReel=Math.round(days*hjR*10)/10;
     const dStartR=r.dStartR!=null?r.dStartR:(r.dStart||0);
     const totalR=dStartR+(days-1);
-    r.eReel=Math.min(52,(r.sReel||r.s)+Math.floor(totalR/5));
+    r.eReel=Math.min(GANTT_WIDE_WEEKS,(r.sReel||r.s)+Math.floor(totalR/5));
   } else {
     r.dDurR=days;
     const dStartR=r.dStartR!=null?r.dStartR:(r.dStart||0);
     const totalR=dStartR+(days-1);
-    r.eReel=Math.min(52,r.sReel+Math.floor(totalR/5));
+    r.eReel=Math.min(GANTT_WIDE_WEEKS,r.sReel+Math.floor(totalR/5));
     // Update hReel: days × H/jour réel
     const hjR=r.hDurR!=null?r.hDurR:(r.hDur!=null?r.hDur:8);
     r.hReel=Math.round(days*hjR*10)/10;
@@ -24807,7 +24860,7 @@ function updActHSync(id,field,val){
       const totalDayOffset=dStart+(days-1);
       r.dDur=days;
       var _dEl2=document.getElementById('ep-dp-'+id);if(_dEl2&&document.activeElement!==_dEl2)_dEl2.value=days;
-      r.e=Math.min(52,r.s+Math.floor(totalDayOffset/5));
+      r.e=Math.min(GANTT_WIDE_WEEKS,r.s+Math.floor(totalDayOffset/5));
       r.dEnd=totalDayOffset%5;
       r.ePrev=r.e;
     }
@@ -24823,7 +24876,7 @@ function updActHSync(id,field,val){
       const totalR=dStartR+(days-1);
       r.dDurR=days;
       var _dEl4=document.getElementById('ep-dr-'+id);if(_dEl4&&document.activeElement!==_dEl4)_dEl4.value=days;
-      r.eReel=Math.min(52,(r.sReel||r.s)+Math.floor(totalR/5));
+      r.eReel=Math.min(GANTT_WIDE_WEEKS,(r.sReel||r.s)+Math.floor(totalR/5));
     }
   }
   r._modAt=Date.now(); // voir avSetStatus : horodater avant le debounce, pas après
@@ -24841,7 +24894,7 @@ function updActDuration(id,unit,val){
     const addWeeks=Math.floor(totalDayOffset/5);
     const endDay=totalDayOffset%5;
     r.dDur=days;
-    r.e=Math.min(52,r.s+addWeeks);
+    r.e=Math.min(GANTT_WIDE_WEEKS,r.s+addWeeks);
     r.dEnd=endDay;
     r.ePrev=r.e;r.eReel=r.e;
   }
@@ -24870,7 +24923,7 @@ function updAct(id,f,v){
 }
 function updActRange(id,f,v){
   const r=D().find(x=>x.id===id);if(!r)return;
-  const n=Math.min(52,Math.max(1,parseInt(v)||1));
+  const n=Math.min(GANTT_WIDE_WEEKS,Math.max(1,parseInt(v)||1));
   r[f]=n;
   if(f==='sPrev'&&r.ePrev<n)r.ePrev=n;
   if(f==='ePrev'&&r.sPrev>n)r.sPrev=n;
