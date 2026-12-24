@@ -26980,7 +26980,7 @@ autre@exemple.fr" style="width:100%;border:1px solid var(--bd);border-radius:var
      2) Lien "?qr=..." (téléphone, SANS accès au site) : page de connexion
         (identifiant + mot de passe donnés par le chef), puis uniquement la
         feuille d'heure de la personne connectée, pour la semaine du jour
-        (et la semaine précédente jusqu'au mardi soir).
+        (et la semaine précédente jusqu'au dimanche soir).
      Le formulaire ne touche JAMAIS aux données du site : il dépose sa
      feuille dans la table Supabase "qr_submissions" (fonction qr_submit2).
      Ce n'est qu'à la validation (chef/admin connecté) que la feuille est
@@ -27258,9 +27258,20 @@ window.QRFeuille=(function(){
   function logoutLink(){if(!(P&&P.person))return '';
     var a=function(f,t){return '<div style="text-align:center;margin-top:16px"><span onclick="QRFeuille.'+f+'()" style="display:inline-block;padding:6px;font-size:13px;color:#5B7576;text-decoration:underline;cursor:pointer">'+t+'</span></div>';};
     return telMine()?a('_pubOther','👥 Un collègue veut utiliser ce téléphone')+a('_pubLogout','Ce n’est pas mon téléphone : oublier '+esc(P.person)):a('_pubLogout','Ce n’est pas vous ? Se déconnecter');}
-  // Semaine(s) à demander : celle du jour, + la précédente le lundi et le
-  // mardi (feuille en retard). Le serveur revérifie de son côté.
-  function reqWeeks(){var now=new Date(),w0=_weekOfDate(now),dow=now.getDay(),ws=[w0];if(dow===1||dow===2)ws.push(w0-1);return ws.filter(function(w){return w>=1;});}
+  // Semaines à demander : celle du jour + la précédente, TOUTE la semaine (24/12/2026 ; avant : lundi et
+  // mardi seulement). Le serveur revérifie de son côté (qr_week_open, semaine_derniere_supabase.sql).
+  function reqWeeks(){var w0=_weekOfDate(new Date());return [w0,w0-1].filter(function(w){return w>=1;});}
+  // À partir du mercredi, la semaine dernière n'est proposée que si la personne a encore quelque chose à y
+  // remplir : les autres arrivent directement sur leur semaine, comme avant.
+  function keepWeeks(ws){
+    var d=new Date(),dow=d.getDay(),w0=_weekOfDate(d);if(dow===1||dow===2)return ws;
+    return ws.filter(function(x){
+      if(x.week>=w0)return true;
+      if(!x.ready||!x.planned||x.done)return false;
+      if(x.status==='draft'||x.status==='reopened')return true;
+      return (x.days||[]).some(function(dd){var b=(x.blocked||{})[dd.di];return !dd.f&&(!b||b.t==='formation');});
+    });
+  }
   async function startPublic(){
     try{document.title=PRES?'Présence':'Feuille d’heure';}catch(x){}
     ['login-screen','petro-hub-screen','app-shell'].forEach(function(i){var e=document.getElementById(i);if(e)e.style.display='none';});
@@ -27311,7 +27322,7 @@ window.QRFeuille=(function(){
     var d=r.data||{};
     if(!d.ok){dropSess();loginScreen(d.reason==='inactive'?'Votre accès a été désactivé. Voyez votre chef de chantier.':'Merci de vous reconnecter.');return;}
     if(telMine())telSet(s,d.person); // nom à jour si la personne a été renommée
-    P={session:s,person:d.person,weeks:(d.weeks||[]).slice().sort(function(a,b){return b.week-a.week;}),wk:null};
+    P={session:s,person:d.person,weeks:keepWeeks((d.weeks||[]).slice().sort(function(a,b){return b.week-a.week;})),wk:null};
     chooseWeek();
   }
   function weekLbl(wk){return 'Semaine '+esc(wk.iw)+' · du '+ddmmK(wk.days[0].date)+' au '+ddmmK(wk.days[4].date);}
@@ -27656,7 +27667,7 @@ window.QRFeuille=(function(){
       +'<ol style="font-size:13px;color:#45605F;line-height:1.7;margin:8px 0 14px;padding-left:18px">'
       +'<li>Chaque personne scanne le QR code et se connecte avec <b>son identifiant et son mot de passe</b> (onglet « Gestion des ID »). En cochant <b>« 📱 C’est mon téléphone »</b>, elle n’a plus à se reconnecter ensuite, pour les deux QR codes. Un collègue peut quand même utiliser son téléphone.</li>'
       +'<li>Téléphone perdu ou changé : « 🔄 Nouveau mot de passe » dans « Gestion des ID » déconnecte tous ses téléphones.</li>'
-      +'<li>Elle arrive directement sur <b>sa</b> feuille de la semaine du jour (et de la semaine d’avant le lundi et le mardi, si elle est en retard).</li>'
+      +'<li>Elle arrive directement sur <b>sa</b> feuille de la semaine du jour (et peut choisir la semaine dernière jusqu’au dimanche soir, si elle ne l’a pas encore envoyée).</li>'
       +'<li>Elle peut remplir au jour le jour : tout est enregistré au fur et à mesure (même en changeant de téléphone). Dans « Validation », elle apparaît « en cours · pas encore envoyée » tant qu’elle n’a pas touché « Envoyer ma semaine ».</li>'
       +'<li>Une seule feuille par personne et par semaine ; rien ne compte avant votre validation. « Débloquer » la rouvre avec ses jours déjà remplis ; la revalider remplace ses lignes, sans doublon.</li></ol>'
       +'<div style="font-size:12px;font-weight:800;color:#5B7576;letter-spacing:.5px;margin-bottom:6px">LISTE DE CETTE SEMAINE (S'+isoWeekOf(w)+')</div>';
@@ -28182,7 +28193,7 @@ window.QRFeuille=(function(){
   async function _unlock(id){
     var s=findSub(id);if(!s||!canEdit())return;
     var t=stOf(s);if(t!=='pending'&&t!=='validated')return;
-    var txt='Débloquer la feuille de '+s.person+' (semaine '+isoWeekOf(s.week)+') ?\n\nLa personne retrouvera ses jours déjà remplis et pourra les corriger, puis la renvoyer (jusqu’au mardi soir de la semaine suivante).'
+    var txt='Débloquer la feuille de '+s.person+' (semaine '+isoWeekOf(s.week)+') ?\n\nLa personne retrouvera ses jours déjà remplis et pourra les corriger, puis la renvoyer (jusqu’au dimanche soir de la semaine suivante).'
       +(t==='validated'?'\n\nElle était déjà validée : ses heures restent dans la feuille d’heure en attendant, et seront REMPLACÉES (pas de doublon) quand vous validerez la nouvelle version.':'');
     if(!confirm(txt))return;
     try{var r=await window.supa.from('qr_submissions').update({status:'reopened',updated_at:new Date().toISOString()}).eq('id',id).in('status',['pending','validated']);if(r.error)throw r.error;}
@@ -28500,7 +28511,7 @@ window.QRFeuille=(function(){
     _tab:_tab,_pubNow:_pubNow,_print:_print,_copy:_copy,
     _idFilter:_idFilter,_idReload:_idReload,_idGen:_idGen,_idActive:_idActive,_idActiveO:_idActiveO,_idRelink:_idRelink,_idDel:_idDel,_credCopy:_credCopy,_credPrint:_credPrint,
     _reload:_reload,_wtog:_wtog,_open:_open,_close:_close,_validate:_validate,_unlock:_unlock,_delete:_delete,_revExpand:_revExpand,
-    _test:{buildPayload:buildPayload,applyToStore:applyToStore,check:check,clean:clean,ctxs:ctxs,S:S,A:A,PUB:PUB,stable:stable,reqWeeks:reqWeeks,missingFor:missingFor,V:V,presPdfDoc:presPdfDoc,parisISO:parisISO,loadPdf:loadPdf}
+    _test:{buildPayload:buildPayload,applyToStore:applyToStore,check:check,clean:clean,ctxs:ctxs,S:S,A:A,PUB:PUB,stable:stable,reqWeeks:reqWeeks,keepWeeks:keepWeeks,missingFor:missingFor,V:V,presPdfDoc:presPdfDoc,parisISO:parisISO,loadPdf:loadPdf}
   };
 })();
 if(window._QR_TOKEN){window.QRFeuille.startPublic();}
