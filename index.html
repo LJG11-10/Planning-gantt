@@ -9342,7 +9342,7 @@ function downloadClientPlanning(opts){
     +'.lc{position:sticky;left:0;z-index:3;width:var(--lw);flex-shrink:0;background:#fff;border-right:1px solid var(--bd);display:flex;align-items:center;gap:9px;padding-right:12px;min-width:0}'
     +'.nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
     +'.rc{position:relative;flex:1;background-image:linear-gradient(to right,#DCE7E7 1px,transparent 1px),linear-gradient(to right,#F3F7F7 1px,transparent 1px);background-size:calc(var(--dw)*5) 100%,var(--dw) 100%}'
-    +'.t{height:40px;border-bottom:1px solid #F3F7F7;font-size:13.5px}'
+    +'.t{height:40px;border-bottom:1px solid #F3F7F7;font-size:13.5px}.t .nm{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;overflow-wrap:anywhere}'
     +'.g{cursor:pointer;user-select:none;border-bottom:1px solid #F0EFF6}.g-ph{height:44px;font-weight:800;font-size:14.5px}.g-ph .lc,.g-ph .rc{background-color:#FBFAFD}'
     +'.g-ens{height:38px;font-weight:700;font-size:13.5px}.g-sb{height:36px;font-weight:600;font-size:13px;color:var(--tx2)}'
     +'.ch{font-size:9px;color:var(--tx3);width:10px;flex-shrink:0;transition:transform .15s}.g.cl .ch{transform:rotate(-90deg)}'
@@ -19544,7 +19544,8 @@ function _gcActRowHtml(row,DW,NC,_MG,winStart,winEnd,lvl,path){
   // Colonne des noms : pastille d'état, nom, % (lecture seule : il se change dans l'onglet Avancement)
   var pill='';
   if(!_isProgressExcludedPhase(row.pk)){
-    if(row.excludeProgress)pill=gcPill('Ø Hors avancement','#EAF2F2','#5B7576','border:1px dashed #C3D5D5');
+    // (28/12/2026) seulement « Ø » et « 📌 » ici (texte au survol et dans le détail) : les étiquettes entières cachaient le nom de la tâche
+    if(row.excludeProgress)pill='<span title="Hors avancement : ne compte pas dans l’avancement" aria-label="Hors avancement" style="flex-shrink:0;cursor:help">'+gcPill('Ø','#EAF2F2','#5B7576','border:1px dashed #C3D5D5')+'</span>';
     else pill='<span title="Avancement : se modifie dans l’onglet Avancement" style="flex-shrink:0;font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px;white-space:nowrap;background:'+C.bg+';color:'+C.c+'">'+(st.late?'En retard · ':'')+st.pct+' %</span>';
   }else if(st.st==='done'){
     // Études / Tableauterie : pas de %, seulement « Terminé » (la pastille de couleur donne l'état)
@@ -19556,8 +19557,8 @@ function _gcActRowHtml(row,DW,NC,_MG,winStart,winEnd,lvl,path){
     +'<div style="display:flex;align-items:center;gap:6px;padding-left:'+(st0?(4+lvl*18+18):(10+lvl*18+24))+'px;min-width:0">'
     +gsPre(row)
     +'<span style="width:9px;height:9px;border-radius:50%;flex-shrink:0;background:'+C.dot+'"></span>'
-    +gsNameHtml(row,'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:'+(sel?700:500)+';color:'+(sel?'#0F2A2C':'#0F2A2C'),gcEsc(row.lb))
-    +(unplanned&&!st0?'<span title="Pas encore de barre sur le planning" style="flex-shrink:0;font-size:10px;font-weight:700;padding:2px 6px;border-radius:8px;background:#FEF3C7;color:#92400E">📌 Non planifiée</span>':'')
+    +gsNameHtml(row,'flex:1;min-width:0;overflow:hidden;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.25;overflow-wrap:anywhere;font-size:13px;font-weight:'+(sel?700:500)+';color:'+(sel?'#0F2A2C':'#0F2A2C'),gcEsc(row.lb))
+    +(unplanned&&!st0?'<span title="Non planifiée : pas encore de barre sur le planning" aria-label="Non planifiée" style="flex-shrink:0;font-size:10px;line-height:1.4;padding:2px 5px;border-radius:8px;background:#FEF3C7;cursor:help">📌</span>':'')
     +(st0?'':pill)+gsPost(row)+'</div></td>';
   return '<tr class="ra" data-rid="'+row.id+'" style="height:44px;'+(sel?'background:rgba(23,63,66,.05);':'')+'">'+lbl+dc+'</tr>';
 }
@@ -20121,7 +20122,7 @@ function gsCommitRen(){if(typeof gsFlushPending==='function')gsFlushPending();
 }
 function gsNameHtml(row,style,txt){
   if(gsOn()&&window._gsRen===row.id)return '<input id="gs-ren" class="gs-input" value="'+gcEsc(window._gsRenVal!=null?window._gsRenVal:row.lb)+'" oninput="window._gsRenVal=this.value" aria-label="Nouveau nom" style="flex:1;min-width:0">';
-  return '<span'+(gsOn()?' title="Double-cliquez pour renommer"':'')+' style="'+style+'">'+txt+'</span>';
+  return '<span title="'+txt+(gsOn()?' — double-cliquez pour renommer':'')+'" style="'+style+'">'+txt+'</span>';
 }
 // Outils en début de ligne : poignée (déplacer) + case (sélection multiple)
 function gsPre(row){
